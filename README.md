@@ -109,6 +109,10 @@ This application is entirely client-side. If deployed through a public GitHub Pa
 
 Use a private repository if your records should remain private.
 
+### Gemini API key
+
+Configure the Gemini API key from **Settings → Integrations → Gemini**. GitHub Pages does not provide server-side environment variables to browser JavaScript, and GitHub Actions Secrets are not runtime secrets for a deployed static site. The key is stored in this browser's local storage and is visible to anyone able to inspect the browser or its local storage. For a deployed site, restrict the key to the GitHub Pages HTTP referrer and restrict API access to the Gemini API. The key is not included in application entries or Excel exports.
+
 ## Dynamic Timeline
 
 The tracker starts from 2025 and automatically accommodates future calendar years.

@@ -24,15 +24,17 @@ const validItem = e => e && typeof e.id === 'string' && (e.del ? typeof e.ov ===
 const load = () => { try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a.filter(validItem) : []; } catch { return []; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(user)); return true; } catch { return false; } };
 
-const DEFAULTS = { rOn: false, rTime: '20:00', goal: 0 };
+const DEFAULTS = { rOn: false, rTime: '20:00', goal: 0, apiKey: '' };
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const CACHE_KEY = 'dsa.tracker.gemini.cache.v1';
 let settings = (() => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(SKEY) || '{}') }; } catch { return { ...DEFAULTS }; } })();
-const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch { /* storage blocked */ } };
+const saveSettings = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); return true; } catch { return false; } };
 const nextMs = n => MS.find(m => m > n) || (Math.floor(n / 500) + 1) * 500, isMilestone = n => MS.includes(n) || (n > 1000 && n % 500 === 0);
 let anim = 0, pop = false, dayKey = '';
 let user = load(), entries = [], byDate = new Map(), YEARS = [], year = new Date().getFullYear(), page = 1, view = 'overview';
 const filt = { q: '', ph: 'all', yr: 'all', pl: 'all', act: 'all', rev: false, day: '', sort: 'desc' };
 const norm = (e, src, id) => ({ id, src, ov: e.ov || '', d: e.d, ph: e.ph === 'L' ? 'Learning' : 'Challenge', n: +e.n || 0, r: +e.r || 0, p: (+e.n || 0) + (+e.r || 0),
-  t: e.t == null ? null : +e.t, v: e.v || '', w: e.w || '', tp: e.tp || '', rv: e.rv || '', co: e.co || '', ty: e.ty || '', ok: e.ok || '', tc: e.tc || '', nt: e.nt || '' });
+  t: e.t == null ? null : +e.t, v: e.v || '', w: e.w || '', tp: e.tp || '', rv: e.rv || '', co: e.co || '', ty: e.ty || '', ok: e.ok || '', tc: e.tc || '', nt: e.nt || '', problems: Array.isArray(e.problems) ? e.problems.map(p => ({ ...p })) : [] });
 
 function build() {
   const gone = new Set(user.filter(u => u.ov).map(u => u.ov));
@@ -182,6 +184,118 @@ function showCelebration(n) {
   const d = $('#cel'); d.showModal ? d.showModal() : d.setAttribute('open', ''); $('#celX').focus();
 }
 
+/* ---------- Gemini problem classification ---------- */
+let geminiCache = (() => { try { const x = JSON.parse(localStorage.getItem(CACHE_KEY) || '{}'); return x && typeof x === 'object' ? x : {}; } catch { return {}; } })();
+const GEMINI_SCHEMA = {
+  type: 'object',
+  properties: {
+    problems: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          input: { type: 'string' },
+          title: { type: 'string' },
+          platform: { type: 'string' },
+          number: { type: 'string' },
+          url: { type: 'string' },
+          primaryTopic: { type: 'string' },
+          secondaryTopics: { type: 'array', items: { type: 'string' } },
+          difficulty: { type: 'string', enum: ['Easy', 'Medium', 'Hard', 'Unknown'] },
+          uncertain: { type: 'boolean' },
+          reason: { type: 'string' }
+        },
+        required: ['id', 'input', 'title', 'platform', 'number', 'url', 'primaryTopic', 'secondaryTopics', 'difficulty', 'uncertain', 'reason']
+      }
+    }
+  },
+  required: ['problems']
+};
+const classifyCacheKey = (input, platform) => `${(platform || 'auto').toLowerCase()}|${input.trim().toLowerCase()}`;
+function saveGeminiCache() { try { localStorage.setItem(CACHE_KEY, JSON.stringify(geminiCache)); } catch { /* storage blocked */ } }
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const retryDelayMs = value => {
+  if (!value) return null;
+  if (/^\d+(?:\.\d+)?$/.test(value)) return +value * 1000;
+  const duration = value.match(/^(\d+(?:\.\d+)?)s$/);
+  if (duration) return +duration[1] * 1000;
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? null : Math.max(0, date - Date.now());
+};
+class GeminiRequestManager {
+  async classifyBatch(items, force = false) {
+    if (!settings.apiKey) throw new Error('Save a Gemini API key in Settings → Integrations → Gemini.');
+    const resultMap = new Map();
+    const missing = new Map();
+    for (const item of items) {
+      const key = classifyCacheKey(item.input, item.platform);
+      if (!force && geminiCache[key]) resultMap.set(item.id, { ...geminiCache[key], id: item.id, input: item.input, activity: item.activity, platform: geminiCache[key].platform || item.platform });
+      else if (!missing.has(key)) missing.set(key, { ...item, cacheKey: key });
+      else missing.get(key).aliases = [...(missing.get(key).aliases || []), item.id];
+    }
+    const unresolved = [...missing.values()];
+    if (!unresolved.length) return items.map(item => resultMap.get(item.id));
+    const prompt = `Identify each coding problem using its actual characteristics, not only its title. Do not fabricate metadata: leave unknown values empty and set uncertain=true when identity or classification is uncertain. Return exactly one result per input, preserving id and input. Distinguish one primary DSA topic from up to three relevant secondary topics. Inputs: ${JSON.stringify(unresolved.map(({ id, input, platform }) => ({ id, input, platform: platform || '' })))}`;
+    const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.1, maxOutputTokens: 4096, responseMimeType: 'application/json', responseSchema: GEMINI_SCHEMA } };
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+    let response, data;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 45000);
+      try {
+        response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.apiKey }, body: JSON.stringify(body), signal: controller.signal });
+        clearTimeout(timeout);
+        const text = await response.text();
+        try { data = text ? JSON.parse(text) : null; } catch { throw new Error('Gemini returned a malformed response. Your problem inputs are still in the form.'); }
+        if (response.ok) break;
+        const message = data?.error?.message || `HTTP ${response.status}`;
+        if (response.status === 401 || response.status === 403) throw new Error('Gemini could not authenticate this API key. Check or replace it in Settings.');
+        const retryInfo = data?.error?.details?.find(detail => detail['@type']?.includes('RetryInfo'))?.retryDelay;
+        const retryMs = retryDelayMs(response.headers.get('Retry-After')) ?? retryDelayMs(retryInfo);
+        if (response.status === 429) {
+          const exhausted = /daily|per day|requests per day|exceeded.{0,30}quota|quota.{0,20}exceeded/i.test(message);
+          if (!exhausted && retryMs != null && attempt === 0) { await sleep(retryMs); continue; }
+          throw new Error('Gemini is temporarily unavailable (quota or rate limit reached). Your problems are still in the form; try later.');
+        }
+        if (response.status < 500 || attempt === 2) throw new Error(`Gemini request failed (${response.status}). Your problems are still in the form.`);
+        await sleep(retryMs ?? (500 * (2 ** attempt) + Math.random() * 250));
+      } catch (error) {
+        clearTimeout(timeout);
+        if (/could not authenticate|temporarily unavailable|request failed|malformed response/.test(error.message)) throw error;
+        if (error.name === 'AbortError') throw new Error('Gemini request timed out. Your problems are still in the form; retry when ready.');
+        if (attempt === 2) throw new Error('Network error contacting Gemini. Your problems are still in the form; retry when ready.');
+        await sleep(500 * (2 ** attempt) + Math.random() * 250);
+      }
+    }
+    const output = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    let parsed;
+    try { parsed = JSON.parse(output); } catch { throw new Error('Gemini returned invalid classification data. Your problems are still in the form; retry when ready.'); }
+    if (!parsed || !Array.isArray(parsed.problems)) throw new Error('Gemini returned an incomplete response. Your problems are still in the form; retry when ready.');
+    const returned = new Map(parsed.problems.map(p => [p.id, p]));
+    for (const item of unresolved) {
+      const result = returned.get(item.id);
+      if (!result) continue;
+      const clean = {
+        input: item.input, title: String(result.title || '').trim(), platform: String(result.platform || item.platform || '').trim(),
+        number: String(result.number || '').trim(), url: String(result.url || '').trim(),
+        primaryTopic: String(result.primaryTopic || '').trim(),
+        secondaryTopics: Array.isArray(result.secondaryTopics) ? result.secondaryTopics.map(String).map(s => s.trim()).filter(Boolean).slice(0, 3) : [],
+        difficulty: ['Easy', 'Medium', 'Hard'].includes(result.difficulty) ? result.difficulty : 'Unknown',
+        uncertain: !!result.uncertain || !result.title || !result.primaryTopic, reason: String(result.reason || '')
+      };
+      geminiCache[item.cacheKey] = clean;
+      if (clean.platform) geminiCache[classifyCacheKey(item.input, clean.platform)] = clean;
+      resultMap.set(item.id, { ...clean, id: item.id, activity: item.activity });
+      for (const alias of item.aliases || []) resultMap.set(alias, { ...clean, id: alias, activity: items.find(x => x.id === alias)?.activity || 'New' });
+    }
+    if (resultMap.size < items.length) throw new Error('Gemini omitted one or more problems. They remain in the form; retry those items.');
+    saveGeminiCache();
+    return items.map(item => resultMap.get(item.id));
+  }
+}
+const geminiManager = new GeminiRequestManager();
+
 /* ---------- daily log ---------- */
 function filtered() {
   const q = filt.q.trim().toLowerCase(), by = filt.sort === 'asc' ? 1 : -1;
@@ -221,33 +335,44 @@ function renderFilterOpts() {
 }
 function renderAll() { dayKey = todayISO(); renderTop(); renderStreakCard(); renderRadar(); renderRemind(); renderYears(); renderHeat(); renderChart(); renderMix(); renderFilterOpts(); renderList(); }
 function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (bad ? ' bad' : ''); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3800); }
-function route() { view = location.hash === '#log' ? 'log' : 'overview'; $('#vOverview').hidden = view !== 'overview'; $('#vLog').hidden = view !== 'log'; $('#tOverview').toggleAttribute('aria-current', view === 'overview'); $('#tLog').toggleAttribute('aria-current', view === 'log');
-  $$('.tabs a').forEach(a => a.getAttribute('aria-current') !== null ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); }
+function route() {
+  view = location.hash === '#log' ? 'log' : location.hash === '#settings' ? 'settings' : 'overview';
+  $('#vOverview').hidden = view !== 'overview'; $('#vLog').hidden = view !== 'log'; $('#vSettings').hidden = view !== 'settings';
+  $('#tOverview').toggleAttribute('aria-current', view === 'overview'); $('#tLog').toggleAttribute('aria-current', view === 'log'); $('#tSettings').toggleAttribute('aria-current', view === 'settings');
+  $$('.tabs a').forEach(a => a.getAttribute('aria-current') !== null ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+}
 
 /* ---------- entry form ---------- */
 const dlg = $('#dlg'); let F = null;
-const GROUPS = ['w', 'co', 'tp', 'rv', 'ty'];
+const GROUPS = ['co'];
 const suggest = g => g === 'w' ? PLATFORMS : g === 'ty' ? DIFF : g === 'co' ? uniq([...DEF_CO, ...tally(e => sp(e.co)).map(x => x[0])]) : tally(e => uniq([...sp(e.tp), ...sp(e.rv)])).map(x => x[0]).slice(0, 14);
 function chips(g) {
   const opts = uniq([...suggest(g), ...F.sel[g]]);
   $(`[data-cg="${g}"]`).innerHTML = opts.map(o => `<button type="button" class="chip" data-g="${g}" data-v="${esc(o)}" aria-pressed="${F.sel[g].has(o)}">${esc(o)}</button>`).join('');
 }
 function syncForm() {
-  $$('.kind').forEach(b => b.setAttribute('aria-pressed', String(F.k[b.dataset.k]))); $('#secV').hidden = !F.k.v; $('#secQ').hidden = !F.k.q; $('#rvBox').hidden = !(+$('#fRevN').value > 0);
+  $$('.kind').forEach(b => b.setAttribute('aria-pressed', String(F.k[b.dataset.k])));
+  $('#secVideo').hidden = !F.k.v; $('#secQ').hidden = !F.k.q;
+  if (!F.k.v) { $('#fVid').value = ''; $('#fH').value = ''; $('#fM').value = ''; }
   $$('[data-seg]').forEach(s => s.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(F[s.dataset.seg] === c.dataset.v))));
 }
 function openForm(e, pre) {
   const last = entries.find(x => x.w);
-  F = { id: e && e.src === 'user' ? e.id : null, ov: e ? (e.src === 'file' ? e.id : e.ov) : '', ph: e ? e.ph : null, k: { v: e ? !!e.v : false, q: e ? e.p > 0 : true }, ok: e ? e.ok : '', tc: e ? e.tc : '',
-    sel: { w: new Set(e ? sp(e.w) : last ? sp(last.w) : []), co: new Set(e ? sp(e.co) : []), tp: new Set(e ? sp(e.tp) : []), rv: new Set(e ? sp(e.rv) : []), ty: new Set(e ? sp(e.ty) : []) } };
+  const legacyData = !e || !Array.isArray(e.problems) || e.problems.length === 0;
+  F = { id: e && e.src === 'user' ? e.id : null, ov: e ? (e.src === 'file' ? e.id : e.ov) : '', ph: e ? e.ph : null, k: { v: e ? (!!e.v || e.t != null) : false, q: e ? e.p > 0 : true }, legacyTimeOnly: !!(e && e.t != null && !e.v), ok: 'Yes', tc: 'PASS',
+    sel: { w: new Set(e ? sp(e.w) : last ? sp(last.w) : []), co: new Set(e ? sp(e.co) : []), tp: new Set(e ? sp(e.tp) : []), rv: new Set(e ? sp(e.rv) : []), ty: new Set(e ? sp(e.ty) : []) },
+    problems: e && Array.isArray(e.problems) ? e.problems.map(p => ({ ...p, input: String(p.input || p.title || ''), id: p.id || newId(), secondaryTopics: Array.isArray(p.secondaryTopics) ? [...p.secondaryTopics] : [], classifiedKey: p.primaryTopic ? classifyCacheKey(String(p.input || p.title || ''), p.platform || '') : '' })) : [],
+    legacyN: e && legacyData ? e.n : 0, legacyR: e && legacyData ? e.r : 0, legacyW: e && legacyData ? e.w : '', legacyTp: e && legacyData ? e.tp : '', legacyRv: e && legacyData ? e.rv : '', legacyTy: e && legacyData ? e.ty : '' };
   $('#form').reset(); $('#fErr').textContent = ''; $('#dlgT').textContent = e ? 'Edit entry' : 'Log a day'; $('#saveAgain').hidden = !!e;
   $('#fDate').max = todayISO(); $('#fDate').value = e ? e.d : todayISO();
-  $('#fNew').value = e ? e.n : 0; $('#fRevN').value = e ? e.r : 0; $('#fVid').value = e ? e.v : ''; $('#fNote').value = e ? e.nt : '';
+  $('#fVid').value = e ? e.v : ''; $('#fNote').value = e ? e.nt : '';
   $('#fH').value = e && e.t != null ? Math.floor(e.t / 60) : ''; $('#fM').value = e && e.t != null ? e.t % 60 : '';
-  if (pre) { $('#fRevN').value = 1; F.sel.rv.add(pre.rv); }
   $('#vidList').innerHTML = tally(x => x.v ? [x.v] : []).slice(0, 40).map(x => `<option value="${esc(x[0])}">`).join('');
-  GROUPS.forEach(chips); syncForm();
-  dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); (e ? $('#fDate') : $('#fNew')).focus();
+  $('#problemStatus').textContent = '';
+  if (pre && pre.rv) F.problems.push({ id: newId(), input: pre.rv, title: pre.rv, platform: '', number: '', url: '', primaryTopic: pre.rv, secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', activity: 'Revised', classifiedKey: classifyCacheKey(pre.rv, '') });
+  if (!F.problems.length && !F.legacyN && !F.legacyR) F.problems.push(newProblem());
+  GROUPS.forEach(chips); syncForm(); renderProblemInputs();
+  dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); (e ? $('#fDate') : $('#problemInputs input')).focus();
 }
 const closeForm = () => dlg.close ? dlg.close() : dlg.removeAttribute('open');
 function addChip(inp) {
@@ -255,23 +380,136 @@ function addChip(inp) {
   const g = inp.dataset.g, found = [...suggest(g), ...F.sel[g]].find(o => o.toLowerCase() === v.toLowerCase());
   F.sel[g].add(found || v); inp.value = ''; chips(g);
 }
+function problemAggregation() {
+  const problems = F.problems || [];
+  const newProblems = problems.filter(p => p.activity === 'New');
+  const revisedProblems = problems.filter(p => p.activity === 'Revised');
+  const topicsFor = (arr) => uniq(arr.flatMap(p => [p.primaryTopic, ...(p.secondaryTopics || [])]).filter(Boolean));
+  return {
+    total: problems.filter(p => p.input.trim()).length,
+    n: newProblems.filter(p => p.input.trim()).length + (F.problems.length ? F.legacyN : 0),
+    r: revisedProblems.filter(p => p.input.trim()).length + (F.problems.length ? F.legacyR : 0),
+    nTopics: uniq([...(F.legacyTp ? sp(F.legacyTp) : []), ...topicsFor(newProblems)]),
+    rTopics: uniq([...(F.legacyRv ? sp(F.legacyRv) : []), ...topicsFor(revisedProblems)]),
+    platforms: uniq([...(F.legacyW ? sp(F.legacyW) : []), ...problems.map(p => p.platform).filter(Boolean)]),
+    difficulties: uniq([...(F.legacyTy ? sp(F.legacyTy) : []), ...problems.map(p => p.difficulty).filter(d => d && d !== 'Unknown')])
+  };
+}
+function newProblem() {
+  return { id: newId(), input: '', platform: '', number: '', url: '', title: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', activity: 'New', classifiedKey: '', status: 'pending' };
+}
+function updateProblemSummary() {
+  const a = problemAggregation();
+  const mins = F.k.v ? (+$('#fH').value || 0) * 60 + (+$('#fM').value || 0) : 0;
+  $('#problemSummary').innerHTML = `<span><b>${a.total}</b> total</span><span><b>${a.n}</b> new</span><span><b>${a.r}</b> revised</span>${mins ? `<span><b>${esc(fmtMin(mins))}</b> time</span>` : ''}`;
+}
+function updateProblemResult(card, problem) {
+  const ready = problem.classifiedKey && problem.classifiedKey === classifyCacheKey(problem.input, problem.platform);
+  const status = problem.status === 'processing' ? 'Identifying…' : problem.status === 'error' ? 'Retry needed' : ready ? (problem.uncertain ? 'Review classification' : 'Identified') : problem.input ? 'Not identified yet' : 'Enter a problem';
+  card.querySelector('.problemResult').innerHTML = `<strong>${esc(problem.title || 'Problem metadata')}</strong><span>${esc(status)}</span>${ready ? `<span class="tag">${esc(problem.platform || 'Platform unknown')}</span><span class="tag">${esc(problem.difficulty || 'Unknown')}</span><span class="tag">${esc(problem.primaryTopic || 'Topic unknown')}${problem.secondaryTopics?.length ? ' · ' + esc(problem.secondaryTopics.join(', ')) : ''}</span>` : ''}`;
+}
+function renderProblemInputs() {
+  if (!F) return;
+  const p = F.problems || [];
+  $('#problemInputs').innerHTML = p.map((x, i) => {
+    const detail = `<details class="problemDetails"><summary>${x.uncertain ? 'Review uncertain result' : 'Edit classification'}</summary><div class="problemGrid">
+      <label>Title<input data-problem-field="title" value="${esc(x.title || '')}" maxlength="120"></label>
+      <label>Number / URL<input data-problem-field="number" value="${esc(x.number || x.url || '')}" maxlength="300"></label>
+      <label>Primary topic<input data-problem-field="primaryTopic" value="${esc(x.primaryTopic || '')}" maxlength="60"></label>
+      <label>Secondary topics<input data-problem-field="secondaryTopics" value="${esc((x.secondaryTopics || []).join(', '))}" maxlength="180"></label>
+      <label>Difficulty<select data-problem-field="difficulty"><option>Unknown</option><option>Easy</option><option>Medium</option><option>Hard</option></select></label>
+    </div></details>`;
+    return `<article class="problemCard${x.uncertain ? ' uncertain' : ''}" data-problem="${i}">
+      <div class="problemInputsRow">
+        <label class="problemInputLabel">Problem ${i + 1}<input data-problem-input value="${esc(x.input)}" maxlength="300" placeholder="Name, number, or URL"></label>
+        <label>Platform<input data-problem-platform value="${esc(x.platform || '')}" maxlength="40" list="problemPlatformList" placeholder="Auto-detect"></label>
+        <label>Activity<select data-problem-activity><option>New</option><option>Revised</option></select></label>
+        <button type="button" class="btn dl" data-remove-problem="${i}" aria-label="Remove problem ${i + 1}">Remove</button>
+      </div>
+      <div class="problemResult"></div>
+      ${x.uncertain ? `<p class="problemWarning">${esc(x.reason || 'Check this identification manually.')}</p>` : ''}
+      ${x.status === 'error' && x.input ? `<button type="button" class="btn" data-retry-problem="${i}">Retry this problem</button>` : ''}
+      ${detail}
+    </article>`;
+  }).join('') || '<p class="hint">Add a problem to start your entry.</p>';
+  p.forEach((x, i) => {
+    const card = $(`[data-problem="${i}"]`);
+    if (!card) return;
+    card.querySelector('[data-problem-activity]').value = x.activity || 'New';
+    const diff = card.querySelector('[data-problem-field="difficulty"]');
+    if (diff) diff.value = x.difficulty || 'Unknown';
+    updateProblemResult(card, x);
+  });
+  updateProblemSummary();
+}
+async function processProblems() {
+  if (!F) return;
+  const fresh = F.problems.filter(p => p.input.trim() && p.classifiedKey !== classifyCacheKey(p.input, p.platform));
+  if (!fresh.length) { $('#problemStatus').textContent = 'All entered problems are already identified.'; return; }
+  const formState = F;
+  fresh.forEach(p => { p.status = 'processing'; }); renderProblemInputs(); $('#processProblems').disabled = true;
+  $('#problemStatus').textContent = `Identifying ${plural(fresh.length, 'problem')}...`;
+  try {
+    const results = await geminiManager.classifyBatch(fresh.map(p => ({ id: p.id, input: p.input.trim(), platform: p.platform, activity: p.activity })));
+    if (F !== formState) return;
+    for (const result of results) {
+      const problem = F.problems.find(p => p.id === result.id);
+      if (!problem) continue;
+      Object.assign(problem, result, { classifiedKey: classifyCacheKey(result.input, result.platform), status: 'ready' });
+    }
+    $('#problemStatus').textContent = `Identified ${plural(results.length, 'problem')}. Review before saving.`;
+  } catch (error) {
+    if (F !== formState) return;
+    fresh.forEach(p => { p.status = 'error'; p.reason = error.message; });
+    $('#problemStatus').textContent = error.message;
+  } finally { if (F === formState) $('#processProblems').disabled = false; }
+  renderProblemInputs();
+}
+async function retryProblem(problemId) {
+  const formState = F, problem = F?.problems.find(p => p.id === problemId);
+  if (!problem) return;
+  problem.status = 'processing'; renderProblemInputs();
+  try {
+    const [result] = await geminiManager.classifyBatch([{ id: problem.id, input: problem.input.trim(), platform: problem.platform, activity: problem.activity }], true);
+    if (F !== formState) return;
+    Object.assign(problem, result, { classifiedKey: classifyCacheKey(result.input, result.platform), status: 'ready' });
+    $('#problemStatus').textContent = `Identified ${problem.title || problem.input}.`;
+  } catch (error) {
+    if (F !== formState) return;
+    problem.status = 'error'; problem.reason = error.message; $('#problemStatus').textContent = error.message;
+  }
+  renderProblemInputs();
+}
 function submitForm(ev) {
   ev.preventDefault(); const again = ev.submitter && ev.submitter.dataset.again;
   const d = $('#fDate').value, ints = id => { const v = $(id).value; return v === '' ? 0 : /^\d+$/.test(v) ? +v : NaN; };
-  const N = F.k.q ? ints('#fNew') : 0, R = F.k.q ? ints('#fRevN') : 0, H = ints('#fH'), M = ints('#fM'), hasT = $('#fH').value !== '' || $('#fM').value !== '';
+  const agg = problemAggregation();
+  const N = F.k.q ? (F.problems.length ? agg.n : F.legacyN) : 0, R = F.k.q ? (F.problems.length ? agg.r : F.legacyR) : 0;
+  const H = ints('#fH'), M = ints('#fM'), hasT = $('#fH').value !== '' || $('#fM').value !== '';
   const vid = F.k.v ? $('#fVid').value.trim() : '', mins = H * 60 + M; let err = '';
+  const problemKeys = F.problems.filter(p => p.input.trim()).map(p => classifyCacheKey(p.input, p.platform));
+  const hasDuplicateProblems = new Set(problemKeys).size !== problemKeys.length;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(parse(d))) err = 'Choose a valid date.';
   else if (d < `${START_YEAR}-01-01`) err = `The date must be on or after 1 Jan ${START_YEAR}.`;
   else if (d > todayISO()) err = 'The date cannot be in the future.';
-  else if (F.k.v && !vid) err = 'Enter the video topic, or switch Video off.';
+  else if (hasDuplicateProblems) err = 'A problem appears more than once. Remove duplicate problem inputs before saving.';
+  else if (F.k.v && !vid && !F.legacyTimeOnly) err = 'Enter the video topic, or switch Video off.';
   else if ([N, R].some(x => isNaN(x) || x > 500)) err = 'Problem counts must be whole numbers from 0 to 500.';
   else if (F.k.q && N + R === 0) err = 'Add at least one new or revised problem, or switch Questions off.';
   else if (isNaN(H) || isNaN(M) || H > 24 || M > 59) err = 'Enter hours (0–24) and minutes (0–59) as whole numbers.';
   else if (!F.k.v && !F.k.q && !(hasT && mins > 0)) err = 'Choose Video, Questions or enter the time spent.';
   if (err) { $('#fErr').textContent = err; return; }
-  const q = F.k.q, pick = g => q ? [...F.sel[g]] : [], order = DIFF.filter(x => F.sel.ty.has(x));
+  const q = F.k.q, pick = g => q ? [...F.sel[g]] : [];
   const rec = { id: F.id || newId(), d, ph: F.ph ? (F.ph === 'Learning' ? 'L' : 'C') : (d < '2025-12-02' ? 'L' : 'C'), n: N, r: R, t: hasT ? mins : null, v: vid,
-    w: pick('w').join(', '), co: pick('co').join(', '), tp: pick('tp').join(', '), rv: R > 0 ? pick('rv').join(', ') : '', ty: q ? order.join(', ') : '', ok: q ? F.ok : '', tc: q ? F.tc : '', nt: $('#fNote').value.trim(), ts: Date.now(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    w: q && F.problems.length ? agg.platforms.join(', ') : (q ? F.legacyW : ''), co: pick('co').join(', '),
+    tp: q && F.problems.length ? agg.nTopics.join(', ') : (q ? F.legacyTp : ''), rv: q && F.problems.length ? agg.rTopics.join(', ') : (q ? F.legacyRv : ''),
+    ty: q && F.problems.length ? agg.difficulties.join(', ') : (q ? F.legacyTy : ''),
+    ok: q ? 'Yes' : '', tc: q ? 'PASS' : '', nt: $('#fNote').value.trim(), ts: Date.now(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    problems: q ? F.problems.filter(p => p.input.trim()).map(p => ({
+      id: p.id, input: p.input.trim(), title: p.title || '', platform: p.platform || '', number: p.number || '', url: p.url || '',
+      primaryTopic: p.primaryTopic || '', secondaryTopics: [...(p.secondaryTopics || [])], difficulty: p.difficulty || 'Unknown',
+      uncertain: !!p.uncertain, reason: p.reason || '', activity: p.activity === 'Revised' ? 'Revised' : 'New'
+    })) : [] };
   if (F.ov) rec.ov = F.ov;
   const before = calc().cur, base = F.id || F.ov ? 'Entry updated.' : 'Entry saved.';
   const i = user.findIndex(u => u.id === rec.id); i >= 0 ? user[i] = rec : user.push(rec);
@@ -291,10 +529,10 @@ function deleteEntry(id) {
 /* ---------- export ---------- */
 function exportXlsx() {
   if (!window.XLSX) { toast('The Excel library did not load. Check your connection and try again.', true); return; }
-  const head = ['Date', 'Year', 'Month', 'Phase', 'Total problems', 'New solved', 'Revised', 'Time (min)', 'Time', 'Video topic', 'Platforms', 'Company prep', 'Topics solved', 'Topics revised', 'Difficulty', 'Completed', 'Test cases', 'Notes', 'Source'];
-  const rows = entries.slice().reverse().map(e => [e.d, +e.d.slice(0, 4), MON[+e.d.slice(5, 7) - 1], e.ph, e.p, e.n, e.r, e.t == null ? '' : e.t, e.t == null ? '' : fmtMin(e.t), e.v, e.w, e.co, e.tp, e.rv, e.ty, e.ok, e.tc, e.nt, e.src === 'user' ? (e.ov ? 'Edited in app' : 'Added in app') : 'Excel import']);
+  const head = ['Date', 'Year', 'Month', 'Phase', 'Total problems', 'New solved', 'Revised', 'Time (min)', 'Time', 'Video topic', 'Platforms', 'Company prep', 'Topics solved', 'Topics revised', 'Difficulty', 'Completed', 'Test cases', 'Notes', 'Source', 'Problems'];
+  const rows = entries.slice().reverse().map(e => [e.d, +e.d.slice(0, 4), MON[+e.d.slice(5, 7) - 1], e.ph, e.p, e.n, e.r, e.t == null ? '' : e.t, e.t == null ? '' : fmtMin(e.t), e.v, e.w, e.co, e.tp, e.rv, e.ty, e.ok, e.tc, e.nt, e.src === 'user' ? (e.ov ? 'Edited in app' : 'Added in app') : 'Excel import', e.problems.length ? JSON.stringify(e.problems) : '']);
   const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
-  ws['!cols'] = [12, 6, 7, 10, 9, 9, 8, 9, 9, 24, 22, 18, 26, 26, 14, 10, 10, 40, 13].map(wch => ({ wch })); ws['!autofilter'] = { ref: `A1:S${rows.length + 1}` };
+  ws['!cols'] = [12, 6, 7, 10, 9, 9, 8, 9, 9, 24, 22, 18, 26, 26, 14, 10, 10, 40, 13, 60].map(wch => ({ wch })); ws['!autofilter'] = { ref: `A1:T${rows.length + 1}` };
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'All Entries');
   try { XLSX.writeFile(wb, `DSA_Tracker_${todayISO()}.xlsx`); toast(`Exported ${plural(rows.length, 'entry', 'entries')}.`); } catch { toast('Export failed. Try again or use a different browser.', true); }
 }
@@ -320,26 +558,92 @@ function init() {
     b.setAttribute('aria-expanded', String(!open)); document.getElementById(b.getAttribute('aria-controls')).hidden = open;
   };
   const form = $('#form');
+  $('#processProblems').onclick = processProblems;
+  $('#addProblem').onclick = () => { F.problems.push(newProblem()); renderProblemInputs(); $('#problemInputs article:last-child [data-problem-input]').focus(); };
+  $('#fH').oninput = $('#fM').oninput = updateProblemSummary;
+  $('#problemInputs').oninput = e => {
+    const card = e.target.closest('[data-problem]');
+    if (!card) return;
+    const problem = F.problems[+card.dataset.problem];
+    if (!problem) return;
+    if (e.target.matches('[data-problem-input]')) {
+      if (problem.input !== e.target.value) {
+        Object.assign(problem, { input: e.target.value, title: '', number: '', url: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', classifiedKey: '', status: 'pending' });
+      }
+    } else if (e.target.matches('[data-problem-platform]')) {
+      if (problem.platform !== e.target.value) {
+        Object.assign(problem, { platform: e.target.value, title: '', number: '', url: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', classifiedKey: '', status: 'pending' });
+      }
+    } else if (e.target.matches('[data-problem-activity]')) problem.activity = e.target.value;
+    else if (e.target.dataset.problemField) {
+      const field = e.target.dataset.problemField;
+      problem[field] = field === 'secondaryTopics' ? e.target.value.split(',').map(s => s.trim()).filter(Boolean) : e.target.value;
+      problem.uncertain = false;
+    }
+    updateProblemResult(card, problem);
+    updateProblemSummary();
+  };
+  $('#problemInputs').onchange = e => {
+    const card = e.target.closest('[data-problem]');
+    if (!card) return;
+    const problem = F.problems[+card.dataset.problem];
+    if (!problem) return;
+    if (e.target.matches('[data-problem-input]')) problem.input = e.target.value.trim();
+    else if (e.target.matches('[data-problem-platform]')) problem.platform = e.target.value.trim();
+    else if (e.target.matches('[data-problem-activity]')) problem.activity = e.target.value;
+    else if (e.target.dataset.problemField) {
+      const field = e.target.dataset.problemField;
+      problem[field] = field === 'secondaryTopics' ? e.target.value.split(',').map(s => s.trim()).filter(Boolean) : e.target.value;
+      problem.uncertain = false;
+    }
+    updateProblemResult(card, problem);
+    updateProblemSummary();
+  };
+  $('#problemInputs').onclick = async e => {
+    const remove = e.target.closest('[data-remove-problem]');
+    if (remove) { F.problems.splice(+remove.dataset.removeProblem, 1); renderProblemInputs(); return; }
+    const retry = e.target.closest('[data-retry-problem]');
+    if (retry) retryProblem(F.problems[+retry.dataset.retryProblem]?.id);
+  };
   form.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.dataset.k) { F.k[t.dataset.k] = !F.k[t.dataset.k]; syncForm(); }
+    if (t.dataset.k) { F.k[t.dataset.k] = !F.k[t.dataset.k]; if (t.dataset.k === 'v' && !F.k.v) F.legacyTimeOnly = false; syncForm(); updateProblemSummary(); }
     else if (t.dataset.g) { const s = F.sel[t.dataset.g]; s.has(t.dataset.v) ? s.delete(t.dataset.v) : s.add(t.dataset.v); t.setAttribute('aria-pressed', String(s.has(t.dataset.v))); }
     else if (t.dataset.step) { const i = $('#' + t.dataset.step); i.value = Math.min(500, Math.max(0, (+i.value || 0) + +t.dataset.d)); syncForm(); }
-    else if (t.dataset.pre) { $('#fH').value = Math.floor(+t.dataset.pre / 60); $('#fM').value = +t.dataset.pre % 60; }
+    else if (t.dataset.pre) { $('#fH').value = Math.floor(+t.dataset.pre / 60); $('#fM').value = +t.dataset.pre % 60; updateProblemSummary(); }
     else if (t.dataset.day) { $('#fDate').value = todayISO(+t.dataset.day); }
     else if (t.closest('[data-seg]')) { const k = t.closest('[data-seg]').dataset.seg; F[k] = F[k] === t.dataset.v ? '' : t.dataset.v; syncForm(); }
   });
   form.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('addin')) { e.preventDefault(); addChip(e.target); } });
   form.addEventListener('focusout', e => { if (e.target.classList.contains('addin') && e.target.value.trim()) addChip(e.target); });
-  $('#fRevN').addEventListener('input', syncForm);
   form.onsubmit = submitForm; $('#cancel').onclick = closeForm;
   $('#addBtn').onclick = () => openForm(); $('#exportBtn').onclick = exportXlsx;
   $('#fDate').min = `${START_YEAR}-01-01`;
   $('#rOn').checked = settings.rOn; $('#rTime').value = settings.rTime; $('#gGoal').value = settings.goal || '';
+  $('#geminiKey').value = settings.apiKey || '';
+  $('#geminiKeyStatus').textContent = settings.apiKey ? 'A key is saved in this browser.' : 'No key saved.';
   $('#rOn').onchange = e => { settings.rOn = e.target.checked; saveSettings(); if (settings.rOn && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission(); toast(settings.rOn ? `Reminder set for ${settings.rTime}. It fires while this page is open.` : 'Daily reminder off.'); };
   $('#rTime').onchange = e => { if (/^\d\d:\d\d$/.test(e.target.value)) { settings.rTime = e.target.value; saveSettings(); } };
   $('#gGoal').onchange = e => { const v = e.target.value.trim(), n = v === '' ? 0 : /^\d+$/.test(v) ? +v : NaN;
     if (isNaN(n) || n > 100) { toast('Goal must be a whole number from 1 to 100, or empty for none.', true); e.target.value = settings.goal || ''; return; } settings.goal = n; saveSettings(); renderTop(); };
+  $('#toggleGeminiKey').onclick = e => {
+    const show = $('#geminiKey').type === 'password';
+    $('#geminiKey').type = show ? 'text' : 'password';
+    e.currentTarget.textContent = show ? 'Hide key' : 'Show key';
+    e.currentTarget.setAttribute('aria-pressed', String(show));
+  };
+  $('#saveGeminiKey').onclick = () => {
+    const key = $('#geminiKey').value.trim();
+    if (!key) { $('#geminiKeyStatus').textContent = 'Enter a key to save, or use Clear key.'; return; }
+    settings.apiKey = key;
+    if (saveSettings()) { $('#geminiKey').type = 'password'; $('#toggleGeminiKey').textContent = 'Show key'; $('#toggleGeminiKey').setAttribute('aria-pressed', 'false'); $('#geminiKeyStatus').textContent = 'Gemini API key saved in this browser.'; }
+    else $('#geminiKeyStatus').textContent = 'Could not save the key in this browser. Check browser storage settings.';
+  };
+  $('#clearGeminiKey').onclick = () => {
+    settings.apiKey = '';
+    if (saveSettings()) { $('#geminiKey').value = ''; $('#geminiKey').type = 'password'; $('#toggleGeminiKey').textContent = 'Show key'; $('#toggleGeminiKey').setAttribute('aria-pressed', 'false'); $('#geminiKeyStatus').textContent = 'Saved Gemini API key cleared.'; }
+    else $('#geminiKeyStatus').textContent = 'Could not clear the key from browser storage.';
+  };
   $('#radar').onclick = e => { const b = e.target.closest('[data-rev]'); if (b) openForm(null, { rv: b.dataset.rev }); };
   $('#remind').onclick = e => { if (e.target.closest('#remindBtn')) openForm(); };
   $('#celX').onclick = () => $('#cel').close ? $('#cel').close() : $('#cel').removeAttribute('open');

@@ -122,3 +122,22 @@ dialog::backdrop{background:rgba(11,29,51,.6)}
 .cf{position:absolute;inset:0;pointer-events:none;overflow:hidden}.cf i{position:absolute;top:-14px;left:var(--x);width:8px;height:13px;background:var(--c);border-radius:2px;animation:fall var(--t) var(--d) linear forwards}
 @keyframes fall{to{transform:translateY(520px) rotate(620deg);opacity:.2}}
 @media(prefers-reduced-motion:reduce){.flame,.flame.on,.flame.pop,.medal,.cf i{animation:none!important}.cf{display:none}}
+
+.problemComposer{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#f8fafc}
+.problemInputs{display:grid;gap:8px}
+.problemCard{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}
+.problemCard.uncertain{border-color:#d97706;background:#fffbeb}
+.problemInputsRow{display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,1fr) minmax(100px,.8fr) auto;gap:8px;align-items:end}
+.problemInputLabel{min-width:0}
+.problemResult{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+.problemResult strong{color:var(--ink);margin-right:auto}
+.problemWarning{color:#92400e;font-size:.84rem}
+.problemGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:8px}
+.problemDetails summary{font-size:.84rem;color:var(--accent);cursor:pointer;font-weight:600}
+.problemGrid label{min-width:0}
+.problemSummary{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.problemSummary span{padding:6px 10px;border-radius:99px;background:#eef2ff;color:var(--muted);font-size:.82rem}.problemSummary b{color:var(--ink)}
+.settingsPage{display:grid;gap:8px;max-width:760px}.integration{display:grid;gap:12px;border:1px solid var(--line);border-radius:12px;padding:16px;background:#f8fafc}
+.integrationActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.securityNote{padding:10px;border-radius:8px;background:#fff4e0;color:#6e4200}
+@media(max-width:620px){.problemInputsRow{grid-template-columns:1fr 1fr}.problemInputLabel{grid-column:1/-1}.problemInputsRow button{justify-self:end}}
+@media(min-width:720px){.problemGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
