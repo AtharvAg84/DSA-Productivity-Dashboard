@@ -360,12 +360,22 @@ function recHTML(e) {
       <p>${esc([p.platform, p.difficulty && p.difficulty !== 'Unknown' ? p.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
   }).join('');
-  const videoCount = e.videos.length || (e.v ? 1 : 0);
-  const titleParts = [];
-  if (e.p) titleParts.push(`${plural(e.p, 'Problem')} Practised`);
-  if (videoCount) titleParts.push(`${plural(videoCount, 'Video')} Watched`);
-  const title = titleParts.join(' · ') || (e.t ? 'Study Time Logged' : 'Activity Logged');
-  const videoTitles = e.videos.length ? e.videos.map((video, i) => video.title || video.topic || `Video ${i + 1}`) : e.v ? [e.v] : [];
+  const uniqueProblems = [...new Map(e.problems.filter(problem => problem.input || problem.title).map(problem => {
+    const identity = problem.id || `${problem.platform || ''}:${(problem.input || problem.title).trim().toLowerCase()}`;
+    return [identity, problem];
+  })).values()];
+  const legacyProblemCount = e.problems.length ? Math.max(0, e.p - e.problems.length) : e.p;
+  const problemCount = legacyProblemCount + uniqueProblems.length;
+  const uniqueVideos = [...new Map(e.videos.map((video, i) => [video.id || video.url || `${video.title}:${video.channel}:${video.topic}:${i}`, video])).values()];
+  const videoCount = uniqueVideos.length || (e.v ? 1 : 0);
+  const singleProblemTitle = uniqueProblems.length === 1 ? uniqueProblems[0].title || uniqueProblems[0].input : '';
+  const singleVideoTitle = uniqueVideos.length === 1 ? uniqueVideos[0].title : '';
+  const title = problemCount && videoCount ? `${plural(problemCount, 'Problem')} · ${plural(videoCount, 'Video')}` :
+    problemCount === 1 ? singleProblemTitle || plural(problemCount, 'Problem') :
+      problemCount ? plural(problemCount, 'Problem') :
+        videoCount === 1 ? singleVideoTitle || plural(videoCount, 'Video') :
+          videoCount ? plural(videoCount, 'Video') : e.t ? 'Study Time Logged' : 'Activity Logged';
+  const videoTitles = uniqueVideos.length ? uniqueVideos.map((video, i) => video.title || video.topic || `Video ${i + 1}`) : e.v ? [e.v] : [];
   const videoPreview = videoTitles.length ? `Videos: ${videoTitles.slice(0, 2).join(', ')}${videoTitles.length > 2 ? ` +${videoTitles.length - 2} more` : ''}` : '';
   const completion = e.ok === 'Yes' ? '<span class="st ok"><b aria-hidden="true">✓</b> Completed</span>' :
     e.ok === 'No' ? '<span class="st no">Not completed</span>' : '<span class="st unrecorded">Completion not recorded</span>';
