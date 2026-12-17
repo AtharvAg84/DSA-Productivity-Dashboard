@@ -353,7 +353,6 @@ function recHTML(e) {
       <div><strong>${esc(video.title || `Video ${i + 1}`)}</strong>${details ? `<p>${esc(details)}</p>` : ''}
       ${video.description ? `<p>${esc(video.description)}</p>` : ''}${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>` : ''}</div></article>`;
   }).join('');
-  const problemTitles = e.problems.map(p => p.title || p.input).filter(Boolean);
   const problems = e.problems.map((p, i) => {
     const url = safeHttpUrl(p.url || (/^https?:\/\//i.test(p.input) ? p.input : ''));
     const topics = [p.primaryTopic, ...(p.secondaryTopics || [])].filter(Boolean).join(', ');
@@ -361,14 +360,20 @@ function recHTML(e) {
       <p>${esc([p.platform, p.difficulty && p.difficulty !== 'Unknown' ? p.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
   }).join('');
-  const title = problemTitles.length === 1 ? problemTitles[0] : e.v ? `Video: ${e.v}` : e.p ? plural(e.p, 'problem') + ' solved' : 'Logged time';
-  const sub = problemTitles.length > 1 ? `${problemTitles.slice(0, 2).join(', ')}${problemTitles.length > 2 ? ` +${problemTitles.length - 2} more` : ''}` :
-    [e.w, e.co, e.tp].filter(Boolean).join(' · ') || (e.v ? '' : 'Time only');
+  const videoCount = e.videos.length || (e.v ? 1 : 0);
+  const titleParts = [];
+  if (e.p) titleParts.push(`${plural(e.p, 'Problem')} Practised`);
+  if (videoCount) titleParts.push(`${plural(videoCount, 'Video')} Watched`);
+  const title = titleParts.join(' · ') || (e.t ? 'Study Time Logged' : 'Activity Logged');
+  const videoTitles = e.videos.length ? e.videos.map((video, i) => video.title || video.topic || `Video ${i + 1}`) : e.v ? [e.v] : [];
+  const videoPreview = videoTitles.length ? `Videos: ${videoTitles.slice(0, 2).join(', ')}${videoTitles.length > 2 ? ` +${videoTitles.length - 2} more` : ''}` : '';
+  const completion = e.ok === 'Yes' ? '<span class="st ok"><b aria-hidden="true">✓</b> Completed</span>' :
+    e.ok === 'No' ? '<span class="st no">Not completed</span>' : '<span class="st unrecorded">Completion not recorded</span>';
   return `<li class="rec"><button type="button" class="rh" aria-expanded="false" aria-controls="d-${esc(e.id)}">
     <span class="d"><b>${+e.d.slice(8)}</b><small>${MON[+e.d.slice(5, 7) - 1]} ${L(e.d, { weekday: 'short' })}</small></span>
-    <span class="sum"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
-    <span class="recordMeta"><span class="act">${e.v ? '<span class="k2 kv">Video</span>' : ''}${e.p ? '<span class="k2 kq">Questions</span>' : ''}${e.n ? `<span class="pn record-count"><span>New</span><b>${e.n}</b></span>` : ''}${e.r ? `<span class="pr record-count"><span>Revised</span><b>${e.r}</b></span>` : ''}</span>
-      ${e.t != null ? `<span class="tm">${fmtMin(e.t)}</span>` : ''}<span class="st ${e.ok === 'Yes' ? 'ok' : e.ok === 'No' ? 'no' : ''}">${e.ok === 'Yes' ? '<b aria-hidden="true">✓</b> Completed' : e.ok === 'No' ? 'Not completed' : ''}</span></span></button>
+    <span class="sum"><b>${esc(title)}</b><span class="activitySummary"><span class="pn record-count"><span>New</span><b>${e.n}</b></span><span class="summarySeparator" aria-hidden="true">|</span><span class="pr record-count"><span>Revised</span><b>${e.r}</b></span><span class="summarySeparator" aria-hidden="true">|</span>${completion}</span>${videoPreview ? `<span class="videoPreview">${esc(videoPreview)}</span>` : ''}</span>
+    <span class="recordMeta"><span class="act">${videoCount ? '<span class="k2 kv">Video</span>' : ''}${e.p ? '<span class="k2 kq">Questions</span>' : ''}</span>
+      ${e.t != null ? `<span class="tm">${fmtMin(e.t)}</span>` : ''}</span></button>
     <div class="det" id="d-${esc(e.id)}" hidden>${dl ? `<dl>${dl}</dl>` : ''}${videos ? `<div class="loggedVideos">${videos}</div>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!dl && !videos && !problems ? '<p class="hint">No details recorded.</p>' : ''}<div class="da"><span class="tag">${e.ph}</span>${e.src === 'user' ? `<span class="tag add">${e.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(e.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(e.id)}">Delete</button></div></div></li>`;
 }
 function renderList() {

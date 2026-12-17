@@ -416,6 +416,14 @@ dialog{width:min(720px,calc(100vw - 20px));border-radius:20px;box-shadow:0 24px 
 .recordMeta .st{display:inline-flex;align-items:center;gap:4px}
 .recordMeta .st.ok{padding:3px 8px;border-radius:999px;background:#e8f4ec;color:#246548}
 .recordMeta .st.no{padding:3px 8px;border-radius:999px;background:#f9ecea;color:#9a3930}
+.sum .activitySummary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 7px;margin-top:5px}
+.sum .activitySummary .record-count{display:inline-flex;align-items:baseline;gap:4px;white-space:nowrap}
+.sum .activitySummary .summarySeparator{display:inline;color:var(--muted);font-size:.72rem;overflow-wrap:normal}
+.sum .activitySummary .st{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;font-size:.73rem;line-height:1.2}
+.sum .activitySummary .st.ok{background:#e8f4ec;color:#246548;font-weight:600}
+.sum .activitySummary .st.no{background:#f9ecea;color:#9a3930;font-weight:600}
+.sum .activitySummary .st.unrecorded{background:#edf1ed;color:#5c6962}
+.sum .videoPreview{display:block;margin-top:4px;color:var(--muted);font-size:.76rem;line-height:1.25;overflow-wrap:anywhere}
 .rh:hover{background:#f7f9f6}
 .rh[aria-expanded=true]{background:#f0f6f1}
 .rec{border-radius:13px}
