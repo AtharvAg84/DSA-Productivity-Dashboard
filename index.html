@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DSA Journey Tracker – problems solved, streaks and daily log</title>
-<meta name="description" content="Personal lifelong dashboard tracking a DSA journey from 2025 onward: problems solved, activity heatmap, monthly trends, searchable daily log and Excel export.">
-<meta name="theme-color" content="#12202c">
+<title>DSA Journey — your practice, in focus</title>
+<meta name="description" content="A personal DSA practice dashboard for logging new and revised problems, learning time, streaks, and long-term progress.">
+<meta name="theme-color" content="#101b2d">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://generativelanguage.googleapis.com; object-src 'none'; base-uri 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312202c'/%3E%3Cpath d='M8 17l5 5 11-12' fill='none' stroke='%237aa5f4' stroke-width='3.5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -96,12 +96,12 @@
         <div class="kinds"><button type="button" class="kind" data-k="v" aria-pressed="false"><b>Video</b><small>Lecture or concept</small></button><button type="button" class="kind" data-k="q" aria-pressed="true"><b>Questions</b><small>Solved or revised</small></button></div>
         <p class="hint">Pick one or both.</p></div>
     </div>
-    <div class="fsec" id="secVideo" hidden><h3>Video learning and time</h3>
+    <div class="fsec" id="secVideo" hidden><h3>Video learning and time <span class="opt">Video topic required</span></h3>
       <label>Video topic<input type="text" id="fVid" maxlength="80" list="vidList" placeholder="e.g. Binary Trees" autocomplete="off"></label><datalist id="vidList"></datalist>
       <div class="g2"><label>Hours<input type="number" id="fH" min="0" max="24" step="1" inputmode="numeric" placeholder="0"></label><label>Minutes<input type="number" id="fM" min="0" max="59" step="1" inputmode="numeric" placeholder="0"></label></div>
       <div class="qk" aria-label="Quick time"><button type="button" class="chip" data-pre="15">15m</button><button type="button" class="chip" data-pre="30">30m</button><button type="button" class="chip" data-pre="45">45m</button><button type="button" class="chip" data-pre="60">1h</button><button type="button" class="chip" data-pre="90">1h 30m</button><button type="button" class="chip" data-pre="120">2h</button></div>
     </div>
-    <div class="fsec" id="secQ"><h3>Problems</h3>
+    <div class="fsec" id="secQ"><h3>Problems <span class="opt">At least one required</span></h3>
       <div class="problemComposer">
         <div id="problemInputs" class="problemInputs"></div>
         <button type="button" class="btn" id="addProblem">+ Add Another Problem</button>

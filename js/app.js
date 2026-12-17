@@ -6,6 +6,7 @@ const PLATFORMS = ['LeetCode', 'GeeksforGeeks', 'Codeforces', 'HackerRank', 'Cod
 const DEF_CO = ['Meesho', 'Flipkart', 'Couchbase', 'RingCentral'], DIFF = ['Easy', 'Medium', 'Hard'];
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeHttpUrl = value => { try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; } };
 const pad = n => String(n).padStart(2, '0');
 const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 const iso = d => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
@@ -82,7 +83,7 @@ function countTo(el, from, to) {
 }
 function renderTop() {
   const c = calc(), none = !entries.length, rp = c.P ? Math.round(c.R / c.P * 100) : 0, nx = nextMs(c.cur), from = anim, tp = byDate.get(todayISO())?.p || 0, g = settings.goal;
-  $('#hero').innerHTML = `<div><p class="k">Problems solved</p><b class="big">${none ? '–' : num(c.P)}</b><p>${num(c.N)} new and ${num(c.R)} revised</p><div class="split" role="img" aria-label="${100 - rp}% new, ${rp}% revised"><i class="sn" data-w="${c.P ? 100 - rp : 0}"></i><i class="sr" data-w="${rp}"></i></div></div>
+  $('#hero').innerHTML = `<div><p class="eyebrow">DSA JOURNEY / OVERVIEW</p><h1 class="k">Problems solved</h1><b class="big">${none ? '–' : num(c.P)}</b><p>${num(c.N)} new and ${num(c.R)} revised</p><div class="split" role="img" aria-label="${100 - rp}% new, ${rp}% revised"><i class="sn" data-w="${c.P ? 100 - rp : 0}"></i><i class="sr" data-w="${rp}"></i></div></div>
     <div class="hero-r" role="group" aria-label="Streak: ${plural(c.cur, 'day')}">
       <div class="sk"><svg class="flame ${c.doneToday ? 'on' : 'off'}${pop ? ' pop' : ''}" viewBox="0 0 64 64" aria-hidden="true">${FLAME}</svg>
         <div><p class="k">Current streak</p><p class="cnt2"><b class="big" id="streakNum">${c.cur}</b><span>${c.cur === 1 ? 'day' : 'days'}</span></p></div></div>
@@ -305,13 +306,20 @@ function filtered() {
 }
 function recHTML(e) {
   const dl = [['Video topic', e.v], ['Platforms', e.w], ['Company prep', e.co], ['Topics solved', e.tp], ['Topics revised', e.rv], ['Difficulty', e.ty], ['Completed', e.ok], ['Test cases', e.tc], ['Time spent', fmtMin(e.t)], ['Notes', e.nt]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  const problems = e.problems.map((p, i) => {
+    const url = safeHttpUrl(p.url || (/^https?:\/\//i.test(p.input) ? p.input : ''));
+    const topics = [p.primaryTopic, ...(p.secondaryTopics || [])].filter(Boolean).join(', ');
+    return `<article class="loggedProblem"><div class="loggedProblemHead"><strong>${esc(p.title || p.input || `Problem ${i + 1}`)}</strong><span class="tag ${p.activity === 'Revised' ? 'revisedTag' : 'add'}">${p.activity === 'Revised' ? 'Revised' : 'New'}</span></div>
+      <p>${esc([p.platform, p.difficulty && p.difficulty !== 'Unknown' ? p.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
+      ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
+  }).join('');
   const sub = [e.w, e.co, e.tp].filter(Boolean).join(' · ') || (e.v ? '' : 'Time only');
   return `<li class="rec"><button type="button" class="rh" aria-expanded="false" aria-controls="d-${esc(e.id)}">
     <span class="d"><b>${+e.d.slice(8)}</b><small>${MON[+e.d.slice(5, 7) - 1]} ${L(e.d, { weekday: 'short' })}</small></span>
     <span class="sum"><b>${e.v ? 'Video: ' + esc(e.v) : e.p ? plural(e.p, 'problem') + ' solved' : 'Logged time'}</b><span>${esc(sub)}</span></span>
     <span class="act">${e.v ? '<span class="k2 kv">Video</span>' : ''}${e.p ? '<span class="k2 kq">Questions</span>' : ''}${e.n ? `<i class="pn">${e.n} new</i>` : ''}${e.r ? `<i class="pr">${e.r} revised</i>` : ''}</span>
     <span class="tm">${e.t != null ? fmtMin(e.t) : ''}</span><span class="st ${e.ok === 'Yes' ? 'ok' : e.ok === 'No' ? 'no' : ''}">${e.ok === 'Yes' ? '✓ Completed' : e.ok === 'No' ? 'Not completed' : ''}</span></button>
-    <div class="det" id="d-${esc(e.id)}" hidden><dl>${dl || '<dt>Details</dt><dd>None recorded</dd>'}</dl><div class="da"><span class="tag">${e.ph}</span>${e.src === 'user' ? `<span class="tag add">${e.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(e.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(e.id)}">Delete</button></div></div></li>`;
+    <div class="det" id="d-${esc(e.id)}" hidden>${dl ? `<dl>${dl}</dl>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!dl && !problems ? '<p class="hint">No details recorded.</p>' : ''}<div class="da"><span class="tag">${e.ph}</span>${e.src === 'user' ? `<span class="tag add">${e.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(e.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(e.id)}">Delete</button></div></div></li>`;
 }
 function renderList() {
   const rows = filtered(), pages = Math.max(1, Math.ceil(rows.length / PAGE));
@@ -353,7 +361,6 @@ function chips(g) {
 function syncForm() {
   $$('.kind').forEach(b => b.setAttribute('aria-pressed', String(F.k[b.dataset.k])));
   $('#secVideo').hidden = !F.k.v; $('#secQ').hidden = !F.k.q;
-  if (!F.k.v) { $('#fVid').value = ''; $('#fH').value = ''; $('#fM').value = ''; }
   $$('[data-seg]').forEach(s => s.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', String(F[s.dataset.seg] === c.dataset.v))));
 }
 function openForm(e, pre) {
@@ -396,7 +403,7 @@ function problemAggregation() {
   };
 }
 function newProblem() {
-  return { id: newId(), input: '', platform: '', number: '', url: '', title: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', activity: 'New', classifiedKey: '', status: 'pending' };
+  return { id: newId(), input: '', platform: '', number: '', url: '', title: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', activity: 'Revised', classifiedKey: '', status: 'pending' };
 }
 function updateProblemSummary() {
   const a = problemAggregation();
@@ -412,6 +419,7 @@ function renderProblemInputs() {
   if (!F) return;
   const p = F.problems || [];
   $('#problemInputs').innerHTML = p.map((x, i) => {
+    const activity = x.activity === 'Revised' ? 'Revised' : 'New';
     const detail = `<details class="problemDetails"><summary>${x.uncertain ? 'Review uncertain result' : 'Edit classification'}</summary><div class="problemGrid">
       <label>Title<input data-problem-field="title" value="${esc(x.title || '')}" maxlength="120"></label>
       <label>Number / URL<input data-problem-field="number" value="${esc(x.number || x.url || '')}" maxlength="300"></label>
@@ -423,8 +431,11 @@ function renderProblemInputs() {
       <div class="problemInputsRow">
         <label class="problemInputLabel">Problem ${i + 1}<input data-problem-input value="${esc(x.input)}" maxlength="300" placeholder="Name, number, or URL"></label>
         <label>Platform<input data-problem-platform value="${esc(x.platform || '')}" maxlength="40" list="problemPlatformList" placeholder="Auto-detect"></label>
-        <label>Activity<select data-problem-activity><option>New</option><option>Revised</option></select></label>
-        <button type="button" class="btn dl" data-remove-problem="${i}" aria-label="Remove problem ${i + 1}">Remove</button>
+        <div class="activityField"><span class="activityLabel" id="activity-label-${i}">Activity</span><div class="activity-choice" role="group" aria-labelledby="activity-label-${i}">
+          <button type="button" class="activity-option" data-problem-activity="New" aria-pressed="${activity === 'New'}">New</button>
+          <button type="button" class="activity-option" data-problem-activity="Revised" aria-pressed="${activity === 'Revised'}">Revised</button>
+        </div></div>
+        <button type="button" class="btn dl removeProblem" data-remove-problem="${i}" aria-label="Remove problem ${i + 1}">Remove</button>
       </div>
       <div class="problemResult"></div>
       ${x.uncertain ? `<p class="problemWarning">${esc(x.reason || 'Check this identification manually.')}</p>` : ''}
@@ -435,7 +446,6 @@ function renderProblemInputs() {
   p.forEach((x, i) => {
     const card = $(`[data-problem="${i}"]`);
     if (!card) return;
-    card.querySelector('[data-problem-activity]').value = x.activity || 'New';
     const diff = card.querySelector('[data-problem-field="difficulty"]');
     if (diff) diff.value = x.difficulty || 'Unknown';
     updateProblemResult(card, x);
@@ -485,7 +495,7 @@ function submitForm(ev) {
   const d = $('#fDate').value, ints = id => { const v = $(id).value; return v === '' ? 0 : /^\d+$/.test(v) ? +v : NaN; };
   const agg = problemAggregation();
   const N = F.k.q ? (F.problems.length ? agg.n : F.legacyN) : 0, R = F.k.q ? (F.problems.length ? agg.r : F.legacyR) : 0;
-  const H = ints('#fH'), M = ints('#fM'), hasT = $('#fH').value !== '' || $('#fM').value !== '';
+  const H = ints('#fH'), M = ints('#fM'), hasT = F.k.v && ($('#fH').value !== '' || $('#fM').value !== '');
   const vid = F.k.v ? $('#fVid').value.trim() : '', mins = H * 60 + M; let err = '';
   const problemKeys = F.problems.filter(p => p.input.trim()).map(p => classifyCacheKey(p.input, p.platform));
   const hasDuplicateProblems = new Set(problemKeys).size !== problemKeys.length;
@@ -496,7 +506,7 @@ function submitForm(ev) {
   else if (F.k.v && !vid && !F.legacyTimeOnly) err = 'Enter the video topic, or switch Video off.';
   else if ([N, R].some(x => isNaN(x) || x > 500)) err = 'Problem counts must be whole numbers from 0 to 500.';
   else if (F.k.q && N + R === 0) err = 'Add at least one new or revised problem, or switch Questions off.';
-  else if (isNaN(H) || isNaN(M) || H > 24 || M > 59) err = 'Enter hours (0–24) and minutes (0–59) as whole numbers.';
+  else if (F.k.v && (isNaN(H) || isNaN(M) || H > 24 || M > 59)) err = 'Enter hours (0–24) and minutes (0–59) as whole numbers.';
   else if (!F.k.v && !F.k.q && !(hasT && mins > 0)) err = 'Choose Video, Questions or enter the time spent.';
   if (err) { $('#fErr').textContent = err; return; }
   const q = F.k.q, pick = g => q ? [...F.sel[g]] : [];
@@ -574,8 +584,7 @@ function init() {
       if (problem.platform !== e.target.value) {
         Object.assign(problem, { platform: e.target.value, title: '', number: '', url: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', classifiedKey: '', status: 'pending' });
       }
-    } else if (e.target.matches('[data-problem-activity]')) problem.activity = e.target.value;
-    else if (e.target.dataset.problemField) {
+    } else if (e.target.dataset.problemField) {
       const field = e.target.dataset.problemField;
       problem[field] = field === 'secondaryTopics' ? e.target.value.split(',').map(s => s.trim()).filter(Boolean) : e.target.value;
       problem.uncertain = false;
@@ -590,7 +599,6 @@ function init() {
     if (!problem) return;
     if (e.target.matches('[data-problem-input]')) problem.input = e.target.value.trim();
     else if (e.target.matches('[data-problem-platform]')) problem.platform = e.target.value.trim();
-    else if (e.target.matches('[data-problem-activity]')) problem.activity = e.target.value;
     else if (e.target.dataset.problemField) {
       const field = e.target.dataset.problemField;
       problem[field] = field === 'secondaryTopics' ? e.target.value.split(',').map(s => s.trim()).filter(Boolean) : e.target.value;
@@ -600,6 +608,14 @@ function init() {
     updateProblemSummary();
   };
   $('#problemInputs').onclick = async e => {
+    const activity = e.target.closest('[data-problem-activity]');
+    if (activity) {
+      const card = activity.closest('[data-problem]');
+      const problem = F.problems[+card.dataset.problem];
+      problem.activity = activity.dataset.problemActivity;
+      card.querySelectorAll('[data-problem-activity]').forEach(button => button.setAttribute('aria-pressed', String(button === activity)));
+      return;
+    }
     const remove = e.target.closest('[data-remove-problem]');
     if (remove) { F.problems.splice(+remove.dataset.removeProblem, 1); renderProblemInputs(); return; }
     const retry = e.target.closest('[data-retry-problem]');

@@ -10,7 +10,8 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Activity Heatmap: GitHub-style contribution calendar with monthly separation and dynamic years.
 - Streak Tracker: Current streak, longest streak, weekly activity, milestones, and celebrations.
 - Daily Logger: Record video learning and problem-solving together.
-- Problem Tracking: Track new questions, revised questions, difficulty, topics, and completion status.
+- Problem Tracking: Add multiple problems to a day; choose New or Revised for each problem using a keyboard-accessible segmented control. New problem entries default to Revised.
+- Problem Links: Review identified problem details and safely open saved HTTP(S) links from the daily log.
 - Platform Tracking: Organise activity by coding platform.
 - Company Preparation: Maintain company-specific preparation tags.
 - Daily Log: Search, filter, sort, edit, and delete historical records.
@@ -18,6 +19,7 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Daily Goals: Set and monitor daily problem-solving targets.
 - Excel Export: Download the complete activity dataset as an Excel workbook.
 - Local Persistence: Automatically save new records using browser `localStorage`.
+- Contextual Time Tracking: Video time appears with video learning, is retained while switching form modes, and is only saved when video learning is selected.
 
 ## Streak Rules
 
@@ -33,10 +35,12 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - HTML5
 - CSS3
 - JavaScript (ES6+)
-- Tailwind CSS
+- Responsive custom CSS
 - SheetJS
 - SVG / Charts
 - Browser `localStorage`
+
+The site is static HTML, CSS, and JavaScript. It does not need a build step or a backend and can be deployed from the repository root on GitHub Pages. Asset URLs are relative to the project root.
 
 ## Project Structure
 
@@ -98,8 +102,9 @@ https://YOUR_USERNAME.github.io/dsa-life-tracker/
 
 - Historical records are bundled in `data/data.js`.
 - Newly created and modified records are stored in browser `localStorage`.
+- The existing `dsa.tracker.entries.v1` and settings keys are retained; bundled records are not rewritten when entries are added or edited.
 - Excel export includes historical and browser-created records.
-- Data is not automatically synchronised across devices.
+- Browser-created data belongs to that browser profile on that device and is not automatically synchronised across devices or browsers. Clearing site data or changing devices can remove access to it.
 - Export backups regularly to avoid losing locally stored changes.
 - The Python utility in `tools/build_data.py` is optional and only required when rebuilding the historical dataset from Excel files.
 
