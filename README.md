@@ -10,6 +10,7 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Activity Heatmap: GitHub-style contribution calendar with monthly separation and dynamic years.
 - Streak Tracker: Current streak, longest streak, weekly activity, milestones, and celebrations.
 - Daily Logger: Record video learning and problem-solving together.
+- YouTube Video Metadata: Paste a YouTube or youtu.be URL to fetch its available title, channel, and thumbnail. The existing Gemini key can suggest a topic from those fields; each video is saved separately.
 - Problem Tracking: Add multiple problems to a day; choose New or Revised for each problem using a keyboard-accessible segmented control. New problem entries default to Revised.
 - Problem Links: Review identified problem details and safely open saved HTTP(S) links from the daily log.
 - Platform Tracking: Organise activity by coding platform.
@@ -101,12 +102,13 @@ https://YOUR_USERNAME.github.io/dsa-life-tracker/
 ## Data & Backup
 
 - Historical records are bundled in `data/data.js`.
-- Newly created and modified records are stored in browser `localStorage`.
+- Newly created and modified records, including individual video metadata, are stored in browser `localStorage`.
 - The existing `dsa.tracker.entries.v1` and settings keys are retained; bundled records are not rewritten when entries are added or edited.
 - Excel export includes historical and browser-created records.
 - Browser-created data belongs to that browser profile on that device and is not automatically synchronised across devices or browsers. Clearing site data or changing devices can remove access to it.
 - Export backups regularly to avoid losing locally stored changes.
 - The Python utility in `tools/build_data.py` is optional and only required when rebuilding the historical dataset from Excel files.
+- YouTube duration and description are not returned by the lightweight metadata service used here, so those fields remain empty unless entered manually. Fetching metadata sends the public video URL to noembed.com; Gemini topic suggestions use the existing key configured in Settings.
 
 ## Privacy
 

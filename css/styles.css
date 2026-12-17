@@ -359,6 +359,34 @@ dialog{width:min(720px,calc(100vw - 20px));border-radius:20px;box-shadow:0 24px 
   .problemInputLabel,.removeProblem{grid-column:1}
   .removeProblem{justify-self:stretch}
 }
+.videoInputs{display:grid;gap:12px;min-width:0}
+.videoCard{display:grid;gap:9px;min-width:0;padding:13px;border:1px solid #e1e7e2;border-radius:13px;background:#fff}
+.videoUrlRow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end;min-width:0}
+.videoUrlRow label,.videoFields label{min-width:0}
+.videoFetch,.videoRemove{min-height:44px;padding-inline:12px}
+.videoRemove{color:#a5362c;border-color:#ead3cf}
+.videoStatus{min-height:0;font-size:.81rem}
+.videoStatus:empty{display:none}
+.videoStatus.videoError{color:#a5362c}
+.videoPreview{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);gap:12px;align-items:start;min-width:0}
+.videoPreview>img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:#eef2ee}
+.videoFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;min-width:0}
+.videoFields input,.videoFields textarea{font-size:.84rem}
+.videoFields textarea{min-height:68px}
+.videoDescription,.videoThumbnail{grid-column:1/-1}
+.loggedVideos{display:grid;gap:9px}
+.loggedVideo{display:grid;grid-template-columns:minmax(100px,160px) minmax(0,1fr);gap:12px;align-items:start;padding:11px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.loggedVideo img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#eef2ee}
+.loggedVideo strong{overflow-wrap:anywhere}
+.loggedVideo p{margin:5px 0;color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}
+.loggedVideo a{font-size:.84rem;color:var(--accent);font-weight:700}
+@media(max-width:520px){
+  .videoUrlRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .videoUrlRow label{grid-column:1/-1}
+  .videoFetch,.videoRemove{width:100%}
+  .videoPreview{grid-template-columns:minmax(0,1fr)}
+  .videoPreview>img{max-width:220px}
+}
 .list{align-items:start}
 .rec{height:auto;min-width:0}
 .rh{
