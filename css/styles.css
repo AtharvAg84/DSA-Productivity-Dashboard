@@ -308,12 +308,15 @@ dialog{width:min(720px,calc(100vw - 20px));border-radius:20px;box-shadow:0 24px 
   .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
   .filters{grid-template-columns:repeat(6,minmax(0,1fr))}
   .filters .wide{grid-column:span 2}
+  .list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .list>.mh{grid-column:1/-1}
 }
 @media(max-width:899px){
   .wrap{padding-inline:20px}
   .hero{grid-template-columns:minmax(0,1.1fr) minmax(270px,.9fr)}
   .two{grid-template-columns:minmax(0,1fr)}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .list{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:719px){
   .wrap{padding-inline:16px}
@@ -356,6 +359,39 @@ dialog{width:min(720px,calc(100vw - 20px));border-radius:20px;box-shadow:0 24px 
   .problemInputLabel,.removeProblem{grid-column:1}
   .removeProblem{justify-self:stretch}
 }
+.list{align-items:start}
+.rec{height:auto;min-width:0}
+.rh{
+  grid-template-columns:52px minmax(0,1fr);
+  grid-template-areas:"date summary" "date meta";
+  grid-template-rows:auto auto;
+  align-content:center;
+  gap:3px 11px;
+  min-width:0;
+  min-height:82px;
+  padding:10px 12px;
+}
+.rh>.d{grid-area:date;grid-row:1 / span 2;width:52px}
+.rh>.sum{grid-area:summary;min-width:0}
+.rh>.recordMeta{grid-area:meta}
+.sum b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.28}
+.sum span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;font-size:.76rem;line-height:1.25}
+.recordMeta{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;min-width:0}
+.recordMeta .act{gap:5px}
+.recordMeta .k2,.recordMeta .record-count{white-space:nowrap}
+.recordMeta .tm,.recordMeta .st{font-size:.76rem;line-height:1.2}
+.k2,.tag,.record-count{border-radius:999px}
+.k2{padding:3px 8px}
+.pn,.pr{font-style:normal;font-size:.73rem;padding:3px 8px;line-height:1.2}
+.record-count{display:inline-flex;align-items:baseline;gap:4px}
+.record-count b{font-size:.78rem;line-height:1}
+.recordMeta .st{display:inline-flex;align-items:center;gap:4px}
+.recordMeta .st.ok{padding:3px 8px;border-radius:999px;background:#e8f4ec;color:#246548}
+.recordMeta .st.no{padding:3px 8px;border-radius:999px;background:#f9ecea;color:#9a3930}
+.rh:hover{background:#f7f9f6}
+.rh[aria-expanded=true]{background:#f0f6f1}
+.rec{border-radius:13px}
+.list>.empty{grid-column:1/-1}
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   .btn,.tabs a,.activity-option,.chip,input,select,textarea{transition:none}

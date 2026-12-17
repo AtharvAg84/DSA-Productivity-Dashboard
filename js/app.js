@@ -302,10 +302,11 @@ function filtered() {
   const q = filt.q.trim().toLowerCase(), by = filt.sort === 'asc' ? 1 : -1;
   return entries.filter(e => (filt.ph === 'all' || e.ph === filt.ph) && (filt.yr === 'all' || e.d.startsWith(filt.yr)) && (!filt.rev || e.r > 0) && (!filt.day || e.d === filt.day) &&
     (filt.pl === 'all' || sp(e.w).includes(filt.pl)) && (filt.act === 'all' || (filt.act === 'both' ? e.v && e.p : filt.act === 'video' ? e.v && !e.p : e.p && !e.v)) &&
-    (!q || [e.v, e.w, e.tp, e.rv, e.co, e.ty, e.nt, e.d, fmtShort(e.d)].join(' ').toLowerCase().includes(q))).sort((a, b) => a.d < b.d ? -by : a.d > b.d ? by : 0);
+    (!q || [e.v, e.w, e.tp, e.rv, e.co, e.ty, e.nt, e.d, fmtShort(e.d), ...e.problems.flatMap(p => [p.input, p.title, p.platform, p.primaryTopic, ...(Array.isArray(p.secondaryTopics) ? p.secondaryTopics : [])])].join(' ').toLowerCase().includes(q))).sort((a, b) => a.d < b.d ? -by : a.d > b.d ? by : 0);
 }
 function recHTML(e) {
   const dl = [['Video topic', e.v], ['Platforms', e.w], ['Company prep', e.co], ['Topics solved', e.tp], ['Topics revised', e.rv], ['Difficulty', e.ty], ['Completed', e.ok], ['Test cases', e.tc], ['Time spent', fmtMin(e.t)], ['Notes', e.nt]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  const problemTitles = e.problems.map(p => p.title || p.input).filter(Boolean);
   const problems = e.problems.map((p, i) => {
     const url = safeHttpUrl(p.url || (/^https?:\/\//i.test(p.input) ? p.input : ''));
     const topics = [p.primaryTopic, ...(p.secondaryTopics || [])].filter(Boolean).join(', ');
@@ -313,12 +314,14 @@ function recHTML(e) {
       <p>${esc([p.platform, p.difficulty && p.difficulty !== 'Unknown' ? p.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
   }).join('');
-  const sub = [e.w, e.co, e.tp].filter(Boolean).join(' · ') || (e.v ? '' : 'Time only');
+  const title = problemTitles.length === 1 ? problemTitles[0] : e.v ? `Video: ${e.v}` : e.p ? plural(e.p, 'problem') + ' solved' : 'Logged time';
+  const sub = problemTitles.length > 1 ? `${problemTitles.slice(0, 2).join(', ')}${problemTitles.length > 2 ? ` +${problemTitles.length - 2} more` : ''}` :
+    [e.w, e.co, e.tp].filter(Boolean).join(' · ') || (e.v ? '' : 'Time only');
   return `<li class="rec"><button type="button" class="rh" aria-expanded="false" aria-controls="d-${esc(e.id)}">
     <span class="d"><b>${+e.d.slice(8)}</b><small>${MON[+e.d.slice(5, 7) - 1]} ${L(e.d, { weekday: 'short' })}</small></span>
-    <span class="sum"><b>${e.v ? 'Video: ' + esc(e.v) : e.p ? plural(e.p, 'problem') + ' solved' : 'Logged time'}</b><span>${esc(sub)}</span></span>
-    <span class="act">${e.v ? '<span class="k2 kv">Video</span>' : ''}${e.p ? '<span class="k2 kq">Questions</span>' : ''}${e.n ? `<i class="pn">${e.n} new</i>` : ''}${e.r ? `<i class="pr">${e.r} revised</i>` : ''}</span>
-    <span class="tm">${e.t != null ? fmtMin(e.t) : ''}</span><span class="st ${e.ok === 'Yes' ? 'ok' : e.ok === 'No' ? 'no' : ''}">${e.ok === 'Yes' ? '✓ Completed' : e.ok === 'No' ? 'Not completed' : ''}</span></button>
+    <span class="sum"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</span>
+    <span class="recordMeta"><span class="act">${e.v ? '<span class="k2 kv">Video</span>' : ''}${e.p ? '<span class="k2 kq">Questions</span>' : ''}${e.n ? `<span class="pn record-count"><span>New</span><b>${e.n}</b></span>` : ''}${e.r ? `<span class="pr record-count"><span>Revised</span><b>${e.r}</b></span>` : ''}</span>
+      ${e.t != null ? `<span class="tm">${fmtMin(e.t)}</span>` : ''}<span class="st ${e.ok === 'Yes' ? 'ok' : e.ok === 'No' ? 'no' : ''}">${e.ok === 'Yes' ? '<b aria-hidden="true">✓</b> Completed' : e.ok === 'No' ? 'Not completed' : ''}</span></span></button>
     <div class="det" id="d-${esc(e.id)}" hidden>${dl ? `<dl>${dl}</dl>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!dl && !problems ? '<p class="hint">No details recorded.</p>' : ''}<div class="da"><span class="tag">${e.ph}</span>${e.src === 'user' ? `<span class="tag add">${e.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(e.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(e.id)}">Delete</button></div></div></li>`;
 }
 function renderList() {
