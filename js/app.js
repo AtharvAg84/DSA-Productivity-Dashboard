@@ -335,66 +335,82 @@ class GeminiRequestManager {
 const geminiManager = new GeminiRequestManager();
 
 /* ---------- daily log ---------- */
+function dailyGroups() {
+  const dates = new Map();
+  for (const entry of entries) {
+    if (!dates.has(entry.d)) dates.set(entry.d, []);
+    dates.get(entry.d).push(entry);
+  }
+  return [...dates].map(([d, records]) => {
+    const n = records.reduce((sum, record) => sum + record.n, 0), r = records.reduce((sum, record) => sum + record.r, 0);
+    const videoCount = records.reduce((sum, record) => sum + (record.videos.length || (record.v ? 1 : 0)), 0);
+    const questionRecords = records.filter(record => record.p > 0);
+    const ok = !questionRecords.length ? '' : questionRecords.some(record => record.ok === 'No') ? 'No' :
+      questionRecords.every(record => record.ok === 'Yes') ? 'Yes' : '';
+    return { id: `day-${d}`, d, records, n, r, p: n + r, videoCount, ok,
+      t: records.some(record => record.t != null) ? records.reduce((sum, record) => sum + (record.t || 0), 0) : null };
+  });
+}
 function filtered() {
   const q = filt.q.trim().toLowerCase(), by = filt.sort === 'asc' ? 1 : -1;
-  return entries.filter(e => (filt.ph === 'all' || e.ph === filt.ph) && (filt.yr === 'all' || e.d.startsWith(filt.yr)) && (!filt.rev || e.r > 0) && (!filt.day || e.d === filt.day) &&
-    (filt.pl === 'all' || sp(e.w).includes(filt.pl)) && (filt.act === 'all' || (filt.act === 'both' ? e.v && e.p : filt.act === 'video' ? e.v && !e.p : e.p && !e.v)) &&
-    (!q || [e.v, e.w, e.tp, e.rv, e.co, e.ty, e.nt, e.d, fmtShort(e.d),
-      ...e.videos.flatMap(video => [video.url, video.title, video.channel, video.duration, video.topic, video.description]),
-      ...e.problems.flatMap(p => [p.input, p.title, p.platform, p.primaryTopic, ...(Array.isArray(p.secondaryTopics) ? p.secondaryTopics : [])])].join(' ').toLowerCase().includes(q))).sort((a, b) => a.d < b.d ? -by : a.d > b.d ? by : 0);
+  return dailyGroups().filter(day => {
+    const matchesActivity = filt.act === 'all' || (filt.act === 'both' ? day.videoCount && day.p : filt.act === 'video' ? day.videoCount && !day.p : day.p && !day.videoCount);
+    const matchesSearch = !q || day.records.some(e => [e.v, e.w, e.tp, e.rv, e.co, e.ty, e.nt, e.d, fmtShort(e.d),
+        ...e.videos.flatMap(video => [video.url, video.title, video.channel, video.duration, video.topic, video.description]),
+        ...e.problems.flatMap(p => [p.input, p.title, p.platform, p.primaryTopic, ...(Array.isArray(p.secondaryTopics) ? p.secondaryTopics : [])])].join(' ').toLowerCase().includes(q));
+    const matchesRecord = (filt.ph === 'all' || day.records.some(e => e.ph === filt.ph)) &&
+      (!filt.rev || day.r > 0) && (filt.pl === 'all' || day.records.some(e => sp(e.w).includes(filt.pl))) && matchesSearch;
+    return (filt.yr === 'all' || day.d.startsWith(filt.yr)) && (!filt.day || day.d === filt.day) && matchesActivity && matchesRecord;
+  }).sort((a, b) => a.d < b.d ? -by : a.d > b.d ? by : 0);
 }
-function recHTML(e) {
-  const dl = [['Video topic', e.v], ['Platforms', e.w], ['Company prep', e.co], ['Topics solved', e.tp], ['Topics revised', e.rv], ['Difficulty', e.ty], ['Completed', e.ok], ['Test cases', e.tc], ['Time spent', fmtMin(e.t)], ['Notes', e.nt]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-  const videos = e.videos.map((video, i) => {
-    const url = youtubeVideoUrl(video.url)?.url || '';
-    const thumbnail = safeHttpUrl(video.thumbnail), image = thumbnail && new URL(thumbnail).hostname === 'i.ytimg.com' ? thumbnail : '';
-    const details = [video.channel, video.duration, video.topic].filter(Boolean).join(' · ');
-    return `<article class="loggedVideo">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : ''}
-      <div><strong>${esc(video.title || `Video ${i + 1}`)}</strong>${details ? `<p>${esc(details)}</p>` : ''}
-      ${video.description ? `<p>${esc(video.description)}</p>` : ''}${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>` : ''}</div></article>`;
-  }).join('');
-  const problems = e.problems.map((p, i) => {
-    const url = safeHttpUrl(p.url || (/^https?:\/\//i.test(p.input) ? p.input : ''));
-    const topics = [p.primaryTopic, ...(p.secondaryTopics || [])].filter(Boolean).join(', ');
-    return `<article class="loggedProblem"><div class="loggedProblemHead"><strong>${esc(p.title || p.input || `Problem ${i + 1}`)}</strong><span class="tag ${p.activity === 'Revised' ? 'revisedTag' : 'add'}">${p.activity === 'Revised' ? 'Revised' : 'New'}</span></div>
-      <p>${esc([p.platform, p.difficulty && p.difficulty !== 'Unknown' ? p.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
-      ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
-  }).join('');
-  const uniqueProblems = [...new Map(e.problems.filter(problem => problem.input || problem.title).map(problem => {
-    const identity = problem.id || `${problem.platform || ''}:${(problem.input || problem.title).trim().toLowerCase()}`;
-    return [identity, problem];
-  })).values()];
-  const legacyProblemCount = e.problems.length ? Math.max(0, e.p - e.problems.length) : e.p;
-  const problemCount = legacyProblemCount + uniqueProblems.length;
-  const uniqueVideos = [...new Map(e.videos.map((video, i) => [video.id || video.url || `${video.title}:${video.channel}:${video.topic}:${i}`, video])).values()];
-  const videoCount = uniqueVideos.length || (e.v ? 1 : 0);
-  const singleProblemTitle = uniqueProblems.length === 1 ? uniqueProblems[0].title || uniqueProblems[0].input : '';
-  const singleVideoTitle = uniqueVideos.length === 1 ? uniqueVideos[0].title : '';
-  const title = problemCount && videoCount ? `${plural(problemCount, 'Problem')} · ${plural(videoCount, 'Video')}` :
-    problemCount === 1 ? singleProblemTitle || plural(problemCount, 'Problem') :
-      problemCount ? plural(problemCount, 'Problem') :
-        videoCount === 1 ? singleVideoTitle || plural(videoCount, 'Video') :
-          videoCount ? plural(videoCount, 'Video') : e.t ? 'Study Time Logged' : 'Activity Logged';
-  const videoTitles = uniqueVideos.length ? uniqueVideos.map((video, i) => video.title || video.topic || `Video ${i + 1}`) : e.v ? [e.v] : [];
+function recHTML(day) {
+  const problemTitles = day.records.flatMap(record => record.problems.map(problem => problem.title || problem.input).filter(Boolean));
+  const videoTitles = day.records.flatMap(record => record.videos.length ?
+    record.videos.map((video, i) => video.title || video.topic || `Video ${i + 1}`) : record.v ? [record.v] : []);
+  const title = day.p && day.videoCount ? `${plural(day.p, 'Problem')} · ${plural(day.videoCount, 'Video')}` :
+    day.p === 1 ? problemTitles[0] || '1 Problem' : day.p ? plural(day.p, 'Problem') :
+      day.videoCount === 1 ? videoTitles[0] || '1 Video' : day.videoCount ? plural(day.videoCount, 'Video') :
+        day.t ? 'Study Time Logged' : 'Activity Logged';
   const videoPreview = videoTitles.length ? `Videos: ${videoTitles.slice(0, 2).join(', ')}${videoTitles.length > 2 ? ` +${videoTitles.length - 2} more` : ''}` : '';
-  const completion = e.ok === 'Yes' ? '<span class="st ok"><b aria-hidden="true">✓</b> Completed</span>' :
-    e.ok === 'No' ? '<span class="st no">Not completed</span>' : '<span class="st unrecorded">Completion not recorded</span>';
-  return `<li class="rec"><button type="button" class="rh" aria-expanded="false" aria-controls="d-${esc(e.id)}">
-    <span class="d"><b>${+e.d.slice(8)}</b><small>${MON[+e.d.slice(5, 7) - 1]} ${L(e.d, { weekday: 'short' })}</small></span>
-    <span class="sum"><b>${esc(title)}</b><span class="activitySummary"><span class="pn record-count"><span>New</span><b>${e.n}</b></span><span class="summarySeparator" aria-hidden="true">|</span><span class="pr record-count"><span>Revised</span><b>${e.r}</b></span><span class="summarySeparator" aria-hidden="true">|</span>${completion}</span>${videoPreview ? `<span class="videoPreview">${esc(videoPreview)}</span>` : ''}</span>
-    <span class="recordMeta"><span class="act">${videoCount ? '<span class="k2 kv">Video</span>' : ''}${e.p ? '<span class="k2 kq">Questions</span>' : ''}</span>
-      ${e.t != null ? `<span class="tm">${fmtMin(e.t)}</span>` : ''}</span></button>
-    <div class="det" id="d-${esc(e.id)}" hidden>${dl ? `<dl>${dl}</dl>` : ''}${videos ? `<div class="loggedVideos">${videos}</div>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!dl && !videos && !problems ? '<p class="hint">No details recorded.</p>' : ''}<div class="da"><span class="tag">${e.ph}</span>${e.src === 'user' ? `<span class="tag add">${e.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(e.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(e.id)}">Delete</button></div></div></li>`;
+  const completion = day.ok === 'Yes' ? '<span class="st ok"><b aria-hidden="true">✓</b> Completed</span>' :
+    day.ok === 'No' ? '<span class="st no">Not completed</span>' : day.p ? '<span class="st unrecorded">Completion not recorded</span>' : '';
+  const details = day.records.map((e, recordIndex) => {
+    const completionStatus = e.p ? (e.ok === 'Yes' ? 'Yes' : e.ok === 'No' ? 'No' : 'Not recorded') : '';
+    const dl = [['Video topic', e.v], ['Platforms', e.w], ['Company prep', e.co], ['Topics solved', e.tp], ['Topics revised', e.rv], ['Difficulty', e.ty], ['Completed', completionStatus], ['Test cases', e.tc], ['Time spent', fmtMin(e.t)], ['Notes', e.nt]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+    const videos = e.videos.map((video, i) => {
+      const url = youtubeVideoUrl(video.url)?.url || '';
+      const thumbnail = safeHttpUrl(video.thumbnail), image = thumbnail && new URL(thumbnail).hostname === 'i.ytimg.com' ? thumbnail : '';
+      const info = [video.channel, video.duration, video.topic].filter(Boolean).join(' · ');
+      return `<article class="loggedVideo">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : ''}
+        <div><strong>${esc(video.title || `Video ${i + 1}`)}</strong>${info ? `<p>${esc(info)}</p>` : ''}
+        ${video.description ? `<p>${esc(video.description)}</p>` : ''}${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>` : ''}</div></article>`;
+    }).join('');
+    const problems = e.problems.map((problem, i) => {
+      const url = safeHttpUrl(problem.url || (/^https?:\/\//i.test(problem.input) ? problem.input : ''));
+      const topics = [problem.primaryTopic, ...(problem.secondaryTopics || [])].filter(Boolean).join(', ');
+      return `<article class="loggedProblem"><div class="loggedProblemHead"><strong>${esc(problem.title || problem.input || `Problem ${i + 1}`)}</strong><span class="tag ${problem.activity === 'Revised' ? 'revisedTag' : 'add'}">${problem.activity === 'Revised' ? 'Revised' : 'New'}</span></div>
+        <p>${esc([problem.platform, problem.difficulty && problem.difficulty !== 'Unknown' ? problem.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
+        ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
+    }).join('');
+    return `<section class="activityRecord">${dl ? `<dl>${dl}</dl>` : ''}${videos ? `<div class="loggedVideos">${videos}</div>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!dl && !videos && !problems ? '<p class="hint">No details recorded.</p>' : ''}
+      <div class="da"><span class="tag">${e.ph}</span><span class="tag">Activity ${recordIndex + 1}</span>${e.src === 'user' ? `<span class="tag add">${e.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(e.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(e.id)}">Delete</button></div></section>`;
+  }).join('');
+  return `<li class="rec"><button type="button" class="rh" aria-expanded="false" aria-controls="d-${esc(day.id)}">
+    <span class="d"><b>${+day.d.slice(8)}</b><small>${MON[+day.d.slice(5, 7) - 1]} ${L(day.d, { weekday: 'short' })}</small></span>
+    <span class="sum"><b>${esc(title)}</b><span class="activitySummary"><span class="pn record-count"><span>New</span><b>${day.n}</b></span><span class="summarySeparator" aria-hidden="true">|</span><span class="pr record-count"><span>Revised</span><b>${day.r}</b></span>${completion ? `<span class="summarySeparator" aria-hidden="true">|</span>${completion}` : ''}</span>${videoPreview ? `<span class="videoPreview">${esc(videoPreview)}</span>` : ''}</span>
+    <span class="recordMeta"><span class="act">${day.videoCount ? '<span class="k2 kv">Video</span>' : ''}${day.p ? '<span class="k2 kq">Questions</span>' : ''}</span>
+      ${day.t != null ? `<span class="tm">${fmtMin(day.t)}</span>` : ''}</span></button>
+    <div class="det" id="d-${esc(day.id)}" hidden>${details}</div></li>`;
 }
 function renderList() {
   const rows = filtered(), pages = Math.max(1, Math.ceil(rows.length / PAGE));
   page = Math.min(page, pages);
-  $('#count').textContent = plural(rows.length, 'entry', 'entries');
-  const months = new Map(); for (const e of rows) { const k = e.d.slice(0, 7), m = months.get(k) || { p: 0, d: new Set() }; m.p += e.p; m.d.add(e.d); months.set(k, m); }
+  $('#count').textContent = plural(rows.length, 'day', 'days');
+  const months = new Map(); for (const e of rows) { const k = e.d.slice(0, 7), m = months.get(k) || { p: 0, d: 0 }; m.p += e.p; m.d++; months.set(k, m); }
   let last = '', html = '';
   for (const e of rows.slice((page - 1) * PAGE, page * PAGE)) {
     const k = e.d.slice(0, 7);
-    if (k !== last) { const m = months.get(k); html += `<li class="mh"><b>${L(e.d, { month: 'long', year: 'numeric' })}</b><span>${plural(m.p, 'problem')} · ${plural(m.d.size, 'active day')}</span></li>`; last = k; }
+    if (k !== last) { const m = months.get(k); html += `<li class="mh"><b>${L(e.d, { month: 'long', year: 'numeric' })}</b><span>${plural(m.p, 'problem')} · ${plural(m.d, 'active day')}</span></li>`; last = k; }
     html += recHTML(e);
   }
   $('#list').innerHTML = html || `<li class="empty">${entries.length ? 'No entries match these filters. Try clearing them.' : 'No entries yet. Use “Log a day” to add your first one.'}</li>`;
@@ -434,13 +450,12 @@ function renderVideoInputs() {
       <div class="videoUrlRow"><label>Video ${index + 1} — YouTube URL<input data-video-field="url" type="url" value="${esc(video.url)}" maxlength="500" placeholder="Paste a YouTube video link" autocomplete="url"></label>
         <button type="button" class="btn videoFetch">Fetch metadata</button><button type="button" class="btn dl videoRemove" aria-label="Remove video ${index + 1}">Remove</button></div>
       <p class="videoStatus hint${video.error ? ' videoError' : ''}" role="status" aria-live="polite">${esc(video.status)}</p>
-      <div class="videoPreview">${youtubeThumbnail ? `<img src="${esc(youtubeThumbnail)}" alt="" loading="lazy">` : ''}
-        <div class="videoFields"><label>Title<input data-video-field="title" value="${esc(video.title)}" maxlength="200" placeholder="Video title"></label>
+      <div class="videoPreview"><div class="videoFields"><label>Title<input data-video-field="title" value="${esc(video.title)}" maxlength="200" placeholder="Video title"></label>
           <label>Channel<input data-video-field="channel" value="${esc(video.channel)}" maxlength="120" placeholder="YouTube channel"></label>
           <label>Duration<input data-video-field="duration" value="${esc(video.duration)}" maxlength="30" placeholder="Not provided by YouTube"></label>
           <label>Topic<input data-video-field="topic" value="${esc(video.topic)}" maxlength="100" placeholder="Optional topic"></label>
           <label class="videoDescription">Description<textarea data-video-field="description" rows="2" maxlength="1000" placeholder="Not provided by YouTube">${esc(video.description)}</textarea></label>
-          <label class="videoThumbnail">Thumbnail URL<input data-video-field="thumbnail" value="${esc(video.thumbnail)}" maxlength="500" placeholder="YouTube thumbnail URL"></label></div>
+          <label class="videoThumbnail">Thumbnail URL<div class="videoThumbnailField"><input data-video-field="thumbnail" value="${esc(video.thumbnail)}" maxlength="500" placeholder="YouTube thumbnail URL">${youtubeThumbnail ? `<img src="${esc(youtubeThumbnail)}" alt="" loading="lazy">` : ''}</div></label></div>
       </div>
     </article>`;
   }).join('');

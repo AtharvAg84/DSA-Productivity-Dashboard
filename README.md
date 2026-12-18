@@ -15,7 +15,7 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Problem Links: Review identified problem details and safely open saved HTTP(S) links from the daily log.
 - Platform Tracking: Organise activity by coding platform.
 - Company Preparation: Maintain company-specific preparation tags.
-- Daily Log: Search, filter, sort, edit, and delete historical records; compact cards group problem counts and completion status.
+- Daily Log: One compact card per calendar date groups all saved activities; search, filter, sort, edit, and delete individual records while retaining problem counts and completion status.
 - Revision Radar: Identify topics that need revision based on previous activity.
 - Daily Goals: Set and monitor daily problem-solving targets.
 - Excel Export: Download the complete activity dataset as an Excel workbook.
