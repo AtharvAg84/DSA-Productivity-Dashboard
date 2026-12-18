@@ -374,27 +374,33 @@ function recHTML(day) {
   const videoPreview = videoTitles.length ? `Videos: ${videoTitles.slice(0, 2).join(', ')}${videoTitles.length > 2 ? ` +${videoTitles.length - 2} more` : ''}` : '';
   const completion = day.ok === 'Yes' ? '<span class="st ok"><b aria-hidden="true">✓</b> Completed</span>' :
     day.ok === 'No' ? '<span class="st no">Not completed</span>' : day.p ? '<span class="st unrecorded">Completion not recorded</span>' : '';
-  const details = day.records.map((e, recordIndex) => {
-    const completionStatus = e.p ? (e.ok === 'Yes' ? 'Yes' : e.ok === 'No' ? 'No' : 'Not recorded') : '';
-    const dl = [['Video topic', e.v], ['Platforms', e.w], ['Company prep', e.co], ['Topics solved', e.tp], ['Topics revised', e.rv], ['Difficulty', e.ty], ['Completed', completionStatus], ['Test cases', e.tc], ['Time spent', fmtMin(e.t)], ['Notes', e.nt]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-    const videos = e.videos.map((video, i) => {
-      const url = youtubeVideoUrl(video.url)?.url || '';
-      const thumbnail = safeHttpUrl(video.thumbnail), image = thumbnail && new URL(thumbnail).hostname === 'i.ytimg.com' ? thumbnail : '';
-      const info = [video.channel, video.duration, video.topic].filter(Boolean).join(' · ');
-      return `<article class="loggedVideo">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : ''}
-        <div><strong>${esc(video.title || `Video ${i + 1}`)}</strong>${info ? `<p>${esc(info)}</p>` : ''}
-        ${video.description ? `<p>${esc(video.description)}</p>` : ''}${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>` : ''}</div></article>`;
-    }).join('');
-    const problems = e.problems.map((problem, i) => {
-      const url = safeHttpUrl(problem.url || (/^https?:\/\//i.test(problem.input) ? problem.input : ''));
-      const topics = [problem.primaryTopic, ...(problem.secondaryTopics || [])].filter(Boolean).join(', ');
-      return `<article class="loggedProblem"><div class="loggedProblemHead"><strong>${esc(problem.title || problem.input || `Problem ${i + 1}`)}</strong><span class="tag ${problem.activity === 'Revised' ? 'revisedTag' : 'add'}">${problem.activity === 'Revised' ? 'Revised' : 'New'}</span></div>
-        <p>${esc([problem.platform, problem.difficulty && problem.difficulty !== 'Unknown' ? problem.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
-        ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
-    }).join('');
-    return `<section class="activityRecord">${dl ? `<dl>${dl}</dl>` : ''}${videos ? `<div class="loggedVideos">${videos}</div>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!dl && !videos && !problems ? '<p class="hint">No details recorded.</p>' : ''}
-      <div class="da"><span class="tag">${e.ph}</span><span class="tag">Activity ${recordIndex + 1}</span>${e.src === 'user' ? `<span class="tag add">${e.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(e.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(e.id)}">Delete</button></div></section>`;
+  const combine = getter => uniq(day.records.flatMap(getter).filter(Boolean)).join(', ');
+  const completionStatus = day.p ? (day.ok === 'Yes' ? 'Yes' : day.ok === 'No' ? 'No' : 'Not recorded') : '';
+  const metadata = [
+    ['Video topic', uniq(videoTitles).join(', ')], ['Platforms', combine(record => sp(record.w))],
+    ['Company prep', combine(record => sp(record.co))], ['Topics solved', combine(record => sp(record.tp))],
+    ['Topics revised', combine(record => sp(record.rv))], ['Difficulty', combine(record => sp(record.ty))],
+    ['Completed', completionStatus], ['Test cases', combine(record => sp(record.tc))],
+    ['Time spent', day.t == null ? 'Not logged' : fmtMin(day.t)],
+    ['Notes', combine(record => record.nt ? [record.nt] : [])]
+  ].filter(([, value]) => value).map(([key, value]) => `<dt>${key}</dt><dd>${esc(value)}</dd>`).join('');
+  const videos = day.records.flatMap(record => record.videos).map((video, i) => {
+    const url = youtubeVideoUrl(video.url)?.url || '';
+    const thumbnail = safeHttpUrl(video.thumbnail), image = thumbnail && new URL(thumbnail).hostname === 'i.ytimg.com' ? thumbnail : '';
+    const info = [video.channel, video.duration, video.topic].filter(Boolean).join(' · ');
+    return `<article class="loggedVideo">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : ''}
+      <div><strong>${esc(video.title || `Video ${i + 1}`)}</strong>${info ? `<p>${esc(info)}</p>` : ''}
+      ${video.description ? `<p>${esc(video.description)}</p>` : ''}${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>` : ''}</div></article>`;
   }).join('');
+  const problems = day.records.flatMap(record => record.problems).map((problem, i) => {
+    const url = safeHttpUrl(problem.url || (/^https?:\/\//i.test(problem.input) ? problem.input : ''));
+    const topics = [problem.primaryTopic, ...(problem.secondaryTopics || [])].filter(Boolean).join(', ');
+    return `<article class="loggedProblem"><div class="loggedProblemHead"><strong>${esc(problem.title || problem.input || `Problem ${i + 1}`)}</strong><span class="tag ${problem.activity === 'Revised' ? 'revisedTag' : 'add'}">${problem.activity === 'Revised' ? 'Revised' : 'New'}</span></div>
+      <p>${esc([problem.platform, problem.difficulty && problem.difficulty !== 'Unknown' ? problem.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
+      ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
+  }).join('');
+  const actions = day.records.map((record, index) => `<div class="entryAction"><span class="tag">${record.ph}</span><span class="tag">Entry ${index + 1}</span>${record.src === 'user' ? `<span class="tag add">${record.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(record.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(record.id)}">Delete</button></div>`).join('');
+  const details = `${metadata ? `<dl>${metadata}</dl>` : ''}${videos ? `<div class="loggedVideos">${videos}</div>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!metadata && !videos && !problems ? '<p class="hint">No details recorded.</p>' : ''}<div class="entryActions">${actions}</div>`;
   return `<li class="rec"><button type="button" class="rh" aria-expanded="false" aria-controls="d-${esc(day.id)}">
     <span class="d"><b>${+day.d.slice(8)}</b><small>${MON[+day.d.slice(5, 7) - 1]} ${L(day.d, { weekday: 'short' })}</small></span>
     <span class="sum"><b>${esc(title)}</b><span class="activitySummary"><span class="pn record-count"><span>New</span><b>${day.n}</b></span><span class="summarySeparator" aria-hidden="true">|</span><span class="pr record-count"><span>Revised</span><b>${day.r}</b></span>${completion ? `<span class="summarySeparator" aria-hidden="true">|</span>${completion}` : ''}</span>${videoPreview ? `<span class="videoPreview">${esc(videoPreview)}</span>` : ''}</span>

@@ -383,8 +383,11 @@ dialog{width:min(720px,calc(100vw - 20px));border-radius:20px;box-shadow:0 24px 
 .loggedVideo strong{overflow-wrap:anywhere}
 .loggedVideo p{margin:5px 0;color:var(--muted);font-size:.84rem;overflow-wrap:anywhere}
 .loggedVideo a{font-size:.84rem;color:var(--accent);font-weight:700}
-.activityRecord{display:grid;gap:10px;min-width:0}
-.activityRecord+.activityRecord{padding-top:14px;border-top:1px solid var(--line)}
+.entryActions{display:grid;gap:8px}
+.entryAction{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.entryAction+.entryAction{padding-top:8px;border-top:1px solid var(--line)}
+.entryAction .btn{min-height:36px;padding:6px 14px;font-size:.88rem}
+.entryAction .dl{color:#a5362c;border-color:#edcbc6}
 @media(max-width:520px){
   .videoUrlRow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .videoUrlRow label{grid-column:1/-1}
