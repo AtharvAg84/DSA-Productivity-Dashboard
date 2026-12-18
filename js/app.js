@@ -399,10 +399,10 @@ function recHTML(day) {
       <p>${esc([problem.platform, problem.difficulty && problem.difficulty !== 'Unknown' ? problem.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
   }).join('');
-  const actions = day.records.length === 1 ?
-    `<div class="da"><span class="tag">${day.records[0].ph}</span><span class="tag">Entry 1</span>${day.records[0].src === 'user' ? `<span class="tag add">${day.records[0].ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit-day="${esc(day.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(day.records[0].id)}">Delete</button></div>` :
-    `<div class="dayActions"><div class="da">${uniq(day.records.map(record => record.ph)).map(phase => `<span class="tag">${phase}</span>`).join('')}<button type="button" class="btn" data-edit-day="${esc(day.id)}">Edit</button></div>
-      <div class="entryActions">${day.records.map((record, index) => `<div class="entryAction"><span class="tag">Entry ${index + 1}</span>${record.src === 'user' ? `<span class="tag add">${record.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn dl" data-del="${esc(record.id)}">Delete</button></div>`).join('')}</div></div>`;
+  const phases = uniq(day.records.map(record => record.ph)).join(' · ');
+  const actions = `<div class="da">${phases ? `<span class="tag">${esc(phases)}</span>` : ''}
+    <button type="button" class="btn" data-edit-day="${esc(day.id)}">Edit</button>
+    <button type="button" class="btn dl" data-delete-day="${esc(day.id)}">Delete</button></div>`;
   const details = `${metadata ? `<dl>${metadata}</dl>` : ''}${videos ? `<div class="loggedVideos">${videos}</div>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!metadata && !videos && !problems ? '<p class="hint">No details recorded.</p>' : ''}${actions}`;
   return `<li class="rec"><button type="button" class="rh" aria-expanded="false" aria-controls="d-${esc(day.id)}">
     <span class="d"><b>${+day.d.slice(8)}</b><small>${MON[+day.d.slice(5, 7) - 1]} ${L(day.d, { weekday: 'short' })}</small></span>
@@ -791,6 +791,21 @@ function deleteEntry(id) {
   const ov = e.src === 'file' ? e.id : e.ov; user = user.filter(u => u.id !== e.id); if (ov) user.push({ id: newId(), ov, del: true });
   save(); build(); renderAll(); toast('Entry deleted.');
 }
+function deleteDailyGroup(id) {
+  const day = dailyGroups().find(item => item.id === id);
+  if (!day || !confirm(`Delete all activities for ${fmtShort(day.d)}? This cannot be undone.`)) return;
+  const previous = user;
+  const sourceUserIds = new Set(day.records.filter(record => record.src === 'user').map(record => record.id));
+  const replacedIds = day.records.map(record => record.src === 'file' ? record.id : record.ov).filter(Boolean);
+  user = user.filter(item => !sourceUserIds.has(item.id));
+  for (const ov of replacedIds) if (!user.some(item => item.del && item.ov === ov)) user.push({ id: newId(), ov, del: true });
+  if (!save()) {
+    user = previous;
+    toast('Could not delete the daily entry because this browser blocked saving.', true);
+    return;
+  }
+  build(); renderAll(); toast('Daily entry deleted.');
+}
 
 /* ---------- export ---------- */
 function exportXlsx() {
@@ -820,6 +835,8 @@ function init() {
   $('#list').onclick = e => {
     const dayEdit = e.target.closest('[data-edit-day]');
     if (dayEdit) { const day = dailyGroups().find(item => item.id === dayEdit.dataset.editDay); if (day) openDailyForm(day); return; }
+    const dayDelete = e.target.closest('[data-delete-day]');
+    if (dayDelete) return deleteDailyGroup(dayDelete.dataset.deleteDay);
     const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
     if (ed) return openForm(entries.find(x => x.id === ed.dataset.edit)); if (del) return deleteEntry(del.dataset.del);
     const b = e.target.closest('.rh'); if (!b) return; const open = b.getAttribute('aria-expanded') === 'true';
