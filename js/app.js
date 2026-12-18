@@ -399,8 +399,11 @@ function recHTML(day) {
       <p>${esc([problem.platform, problem.difficulty && problem.difficulty !== 'Unknown' ? problem.difficulty : '', topics].filter(Boolean).join(' · ') || 'No classification details')}</p>
       ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open problem ↗</a>` : ''}</article>`;
   }).join('');
-  const actions = day.records.map((record, index) => `<div class="entryAction"><span class="tag">${record.ph}</span><span class="tag">Entry ${index + 1}</span>${record.src === 'user' ? `<span class="tag add">${record.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit="${esc(record.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(record.id)}">Delete</button></div>`).join('');
-  const details = `${metadata ? `<dl>${metadata}</dl>` : ''}${videos ? `<div class="loggedVideos">${videos}</div>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!metadata && !videos && !problems ? '<p class="hint">No details recorded.</p>' : ''}<div class="entryActions">${actions}</div>`;
+  const actions = day.records.length === 1 ?
+    `<div class="da"><span class="tag">${day.records[0].ph}</span><span class="tag">Entry 1</span>${day.records[0].src === 'user' ? `<span class="tag add">${day.records[0].ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn" data-edit-day="${esc(day.id)}">Edit</button><button type="button" class="btn dl" data-del="${esc(day.records[0].id)}">Delete</button></div>` :
+    `<div class="dayActions"><div class="da">${uniq(day.records.map(record => record.ph)).map(phase => `<span class="tag">${phase}</span>`).join('')}<button type="button" class="btn" data-edit-day="${esc(day.id)}">Edit</button></div>
+      <div class="entryActions">${day.records.map((record, index) => `<div class="entryAction"><span class="tag">Entry ${index + 1}</span>${record.src === 'user' ? `<span class="tag add">${record.ov ? 'Edited here' : 'Added here'}</span>` : ''}<button type="button" class="btn dl" data-del="${esc(record.id)}">Delete</button></div>`).join('')}</div></div>`;
+  const details = `${metadata ? `<dl>${metadata}</dl>` : ''}${videos ? `<div class="loggedVideos">${videos}</div>` : ''}${problems ? `<div class="loggedProblems">${problems}</div>` : ''}${!metadata && !videos && !problems ? '<p class="hint">No details recorded.</p>' : ''}${actions}`;
   return `<li class="rec"><button type="button" class="rh" aria-expanded="false" aria-controls="d-${esc(day.id)}">
     <span class="d"><b>${+day.d.slice(8)}</b><small>${MON[+day.d.slice(5, 7) - 1]} ${L(day.d, { weekday: 'short' })}</small></span>
     <span class="sum"><b>${esc(title)}</b><span class="activitySummary"><span class="pn record-count"><span>New</span><b>${day.n}</b></span><span class="summarySeparator" aria-hidden="true">|</span><span class="pr record-count"><span>Revised</span><b>${day.r}</b></span>${completion ? `<span class="summarySeparator" aria-hidden="true">|</span>${completion}` : ''}</span>${videoPreview ? `<span class="videoPreview">${esc(videoPreview)}</span>` : ''}</span>
@@ -553,7 +556,7 @@ function syncForm() {
 function openForm(e, pre) {
   const last = entries.find(x => x.w);
   const legacyData = !e || !Array.isArray(e.problems) || e.problems.length === 0;
-  F = { id: e && e.src === 'user' ? e.id : null, ov: e ? (e.src === 'file' ? e.id : e.ov) : '', ph: e ? e.ph : null, k: { v: e ? (!!e.v || e.t != null) : false, q: e ? e.p > 0 : true }, legacyTimeOnly: !!(e && e.t != null && !e.v), videos: e && Array.isArray(e.videos) && e.videos.length ? e.videos.map(video => newVideo(video)) : e && e.v ? [newVideo({ topic: e.v, manualFields: ['topic'] })] : [newVideo()], ok: 'Yes', tc: 'PASS',
+  F = { id: e && e.src === 'user' ? e.id : null, ov: e ? (e.src === 'file' ? e.id : e.ov) : '', ph: e ? e.ph : null, k: { v: e ? (!!e.v || !!e.videos?.length || e.t != null) : false, q: e ? e.p > 0 : true }, legacyTimeOnly: !!(e && e.t != null && !e.v && !e.videos?.length), videos: e && Array.isArray(e.videos) && e.videos.length ? e.videos.map(video => newVideo(video)) : e && e.v ? [newVideo({ topic: e.v, manualFields: ['topic'] })] : [newVideo()], ok: 'Yes', tc: 'PASS',
     sel: { w: new Set(e ? sp(e.w) : last ? sp(last.w) : []), co: new Set(e ? sp(e.co) : []), tp: new Set(e ? sp(e.tp) : []), rv: new Set(e ? sp(e.rv) : []), ty: new Set(e ? sp(e.ty) : []) },
     problems: e && Array.isArray(e.problems) ? e.problems.map(p => ({ ...p, input: String(p.input || p.title || ''), id: p.id || newId(), secondaryTopics: Array.isArray(p.secondaryTopics) ? [...p.secondaryTopics] : [], classifiedKey: p.primaryTopic ? classifyCacheKey(String(p.input || p.title || ''), p.platform || '') : '' })) : [],
     legacyN: e && legacyData ? e.n : 0, legacyR: e && legacyData ? e.r : 0, legacyW: e && legacyData ? e.w : '', legacyTp: e && legacyData ? e.tp : '', legacyRv: e && legacyData ? e.rv : '', legacyTy: e && legacyData ? e.ty : '' };
@@ -568,6 +571,44 @@ function openForm(e, pre) {
   dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); (e ? $('#fDate') : $('#problemInputs input')).focus();
 }
 const closeForm = () => dlg.close ? dlg.close() : dlg.removeAttribute('open');
+function openDailyForm(day) {
+  if (day.records.length === 1) return openForm(day.records[0]);
+  const records = day.records;
+  const problems = records.flatMap(record => record.problems.map(problem => ({
+    ...problem, input: String(problem.input || problem.title || ''), activity: problem.activity === 'Revised' ? 'Revised' : 'New'
+  })));
+  const legacyCounts = { n: 0, r: 0 };
+  for (const record of records) {
+    const saved = record.problems.filter(problem => String(problem.input || problem.title || '').trim());
+    const newCount = saved.filter(problem => problem.activity !== 'Revised').length;
+    const revisedCount = saved.filter(problem => problem.activity === 'Revised').length;
+    legacyCounts.n += Math.max(0, record.n - newCount);
+    legacyCounts.r += Math.max(0, record.r - revisedCount);
+  }
+  const combine = getter => uniq(records.flatMap(getter).filter(Boolean)).join(', ');
+  const videos = records.flatMap(record => record.videos.length ? record.videos : record.v ? [newVideo({ topic: record.v, manualFields: ['topic'] })] : []);
+  const notes = records.map(record => record.nt).filter(Boolean).join('\n');
+  const videoDescription = records.map(record => record.v || record.videos.map(video => video.title || video.topic || video.url).filter(Boolean).join(' · ')).filter(Boolean).join(' · ');
+  openForm({
+    id: '', src: 'group', ov: '', d: day.d, ph: records[0].ph, n: day.n, r: day.r, p: day.p, t: day.t, v: videoDescription,
+    videos, problems, w: combine(record => sp(record.w)), co: combine(record => sp(record.co)),
+    tp: combine(record => sp(record.tp)), rv: combine(record => sp(record.rv)), ty: combine(record => sp(record.ty)),
+    ok: day.ok, tc: combine(record => sp(record.tc)), nt: notes
+  });
+  F.mergeRecords = records.map(record => ({ id: record.id, src: record.src, ov: record.ov }));
+  F.legacyN = legacyCounts.n; F.legacyR = legacyCounts.r;
+  F.legacyW = combine(record => sp(record.w)); F.legacyTp = combine(record => sp(record.tp));
+  F.legacyRv = combine(record => sp(record.rv)); F.legacyTy = combine(record => sp(record.ty));
+  F.mergeCompletion = day.p ? day.ok : null;
+  F.mergeTestCases = day.p ? combine(record => sp(record.tc)) : null;
+  F.mergeLimits = { n: Math.max(500, day.n), r: Math.max(500, day.r) };
+  F.mergeProblemCounts = new Map();
+  for (const problem of problems.filter(item => item.input.trim())) {
+    const key = classifyCacheKey(problem.input, problem.platform);
+    F.mergeProblemCounts.set(key, (F.mergeProblemCounts.get(key) || 0) + 1);
+  }
+  $('#dlgT').textContent = 'Edit daily entry';
+}
 function addChip(inp) {
   const v = inp.value.trim().replace(/\s+/g, ' '); if (!v || /[<>]/.test(v)) return;
   const g = inp.dataset.g, found = [...suggest(g), ...F.sel[g]].find(o => o.toLowerCase() === v.toLowerCase());
@@ -687,14 +728,23 @@ function submitForm(ev) {
   const vid = videos.map(video => video.title.trim() || video.topic.trim() || video.url.trim()).filter(Boolean).join(' · ');
   const mins = H * 60 + M; let err = '';
   const problemKeys = F.problems.filter(p => p.input.trim()).map(p => classifyCacheKey(p.input, p.platform));
-  const hasDuplicateProblems = new Set(problemKeys).size !== problemKeys.length;
+  let hasDuplicateProblems = new Set(problemKeys).size !== problemKeys.length;
+  if (F.mergeProblemCounts) {
+    const counts = new Map();
+    hasDuplicateProblems = false;
+    for (const key of problemKeys) {
+      const count = (counts.get(key) || 0) + 1;
+      counts.set(key, count);
+      if (count > (F.mergeProblemCounts.get(key) || 0)) hasDuplicateProblems = true;
+    }
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(parse(d))) err = 'Choose a valid date.';
   else if (d < `${START_YEAR}-01-01`) err = `The date must be on or after 1 Jan ${START_YEAR}.`;
   else if (d > todayISO()) err = 'The date cannot be in the future.';
   else if (hasDuplicateProblems) err = 'A problem appears more than once. Remove duplicate problem inputs before saving.';
   else if (invalidVideo) err = 'Enter a valid YouTube video URL or remove it.';
   else if (F.k.v && !videos.length && !F.legacyTimeOnly) err = 'Add a video or enter its title.';
-  else if ([N, R].some(x => isNaN(x) || x > 500)) err = 'Problem counts must be whole numbers from 0 to 500.';
+  else if ([N, R].some((x, i) => isNaN(x) || x > (F.mergeLimits ? F.mergeLimits[i ? 'r' : 'n'] : 500))) err = F.mergeLimits ? 'Problem counts cannot exceed 500 or the existing daily total.' : 'Problem counts must be whole numbers from 0 to 500.';
   else if (F.k.q && N + R === 0) err = 'Add at least one new or revised problem, or switch Questions off.';
   else if (F.k.v && (isNaN(H) || isNaN(M) || H > 24 || M > 59)) err = 'Enter hours (0–24) and minutes (0–59) as whole numbers.';
   else if (!F.k.v && !F.k.q && !(hasT && mins > 0)) err = 'Choose Video, Questions or enter the time spent.';
@@ -717,8 +767,18 @@ function submitForm(ev) {
       uncertain: !!p.uncertain, reason: p.reason || '', activity: p.activity === 'Revised' ? 'Revised' : 'New'
     })) : [] };
   if (F.ov) rec.ov = F.ov;
-  const before = calc().cur, base = F.id || F.ov ? 'Entry updated.' : 'Entry saved.';
-  const i = user.findIndex(u => u.id === rec.id); i >= 0 ? user[i] = rec : user.push(rec);
+  if (F.mergeCompletion !== null && F.mergeCompletion !== undefined) rec.ok = F.mergeCompletion;
+  if (F.mergeTestCases !== null && F.mergeTestCases !== undefined) rec.tc = F.mergeTestCases;
+  const before = calc().cur, base = F.mergeRecords ? 'Daily entry updated.' : F.id || F.ov ? 'Entry updated.' : 'Entry saved.';
+  if (F.mergeRecords) {
+    const sourceUserIds = new Set(F.mergeRecords.filter(record => record.src === 'user').map(record => record.id));
+    user = user.filter(item => !sourceUserIds.has(item.id));
+    const replacedIds = F.mergeRecords.map(record => record.src === 'file' ? record.id : record.ov).filter(Boolean);
+    for (const ov of replacedIds) if (!user.some(item => item.del && item.ov === ov)) user.push({ id: newId(), ov, del: true });
+    user.push(rec);
+  } else {
+    const i = user.findIndex(u => u.id === rec.id); i >= 0 ? user[i] = rec : user.push(rec);
+  }
   const saved = save(); build(); year = +d.slice(0, 4); page = 1;
   const after = calc().cur; if (after > before) { anim = before; pop = true; } renderAll(); closeForm();
   if (!saved) toast('Entry added, but this browser blocked saving. Export to Excel to keep it.', true);
@@ -758,6 +818,8 @@ function init() {
   $('#flt').onclick = e => { if (e.target.closest('#clrDay')) { filt.day = ''; renderList(); } };
   $('#prev').onclick = () => { page--; renderList(); window.scrollTo(0, 0); }; $('#next').onclick = () => { page++; renderList(); window.scrollTo(0, 0); };
   $('#list').onclick = e => {
+    const dayEdit = e.target.closest('[data-edit-day]');
+    if (dayEdit) { const day = dailyGroups().find(item => item.id === dayEdit.dataset.editDay); if (day) openDailyForm(day); return; }
     const ed = e.target.closest('[data-edit]'), del = e.target.closest('[data-del]');
     if (ed) return openForm(entries.find(x => x.id === ed.dataset.edit)); if (del) return deleteEntry(del.dataset.del);
     const b = e.target.closest('.rh'); if (!b) return; const open = b.getAttribute('aria-expanded') === 'true';
