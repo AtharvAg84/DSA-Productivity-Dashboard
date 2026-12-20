@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const KEY = 'dsa.tracker.entries.v1', START_YEAR = 2025, PAGE = 15, SKEY = 'dsa.tracker.settings.v1', MS = [3, 7, 14, 30, 50, 75, 100, 150, 200, 300, 365, 500, 730, 1000];
+const KEY = 'dsa.tracker.entries.v1', START_YEAR = 2025, PAGE = 15, SKEY = 'dsa.tracker.settings.v1', MS = [3, 7, 14, 30, 50, 75, 100, 150, 200, 300, 365, 500, 730, 1000], REVISION_INTERVALS = [1, 3, 7, 14, 30, 45], RADAR_TOPIC_LIMIT = 8;
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const PLATFORMS = ['LeetCode', 'GeeksforGeeks', 'Codeforces', 'HackerRank', 'Coding Ninjas', 'CodeChef'];
 const DEF_CO = ['Meesho', 'Flipkart', 'Couchbase', 'RingCentral'], DIFF = ['Easy', 'Medium', 'Hard'];
@@ -16,7 +16,11 @@ const fmtShort = s => L(s, { day: 'numeric', month: 'short', year: 'numeric' });
 const fmtMin = m => { if (m == null) return 'Not logged'; const h = Math.floor(m / 60), r = m % 60; return [h && h + 'h', (r || !h) && r + 'm'].filter(Boolean).join(' '); };
 const num = n => n.toLocaleString('en-IN');
 const plural = (n, w, pl) => `${num(n)} ${n === 1 ? w : (pl || w + 's')}`;
-const sp = s => s ? s.split(', ').filter(Boolean) : [];
+const sp = value => (Array.isArray(value) ? value : typeof value === 'string' ? value.split(/\s*,\s*/) : [])
+  .filter(item => typeof item === 'string').map(item => item.trim()).filter(Boolean);
+const topicNames = value => (Array.isArray(value) ? value : [value]).flatMap(item => typeof item === 'string' ? item.split(/[,\n]/) : [])
+  .map(topic => topic.trim().replace(/\s+/g, ' ')).filter(Boolean);
+const validISODate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && iso(parse(value)) === value;
 const uniq = a => [...new Set(a)];
 const newId = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function youtubeVideoUrl(value) {
@@ -55,11 +59,12 @@ let anim = 0, pop = false, dayKey = '';
 let user = load(), entries = [], byDate = new Map(), YEARS = [], year = new Date().getFullYear(), page = 1, view = 'overview';
 const filt = { q: '', ph: 'all', yr: 'all', pl: 'all', act: 'all', rev: false, day: '', sort: 'desc' };
 const norm = (e, src, id) => ({ id, src, ov: e.ov || '', d: e.d, ph: e.ph === 'L' ? 'Learning' : 'Challenge', n: +e.n || 0, r: +e.r || 0, p: (+e.n || 0) + (+e.r || 0),
-  t: e.t == null ? null : +e.t, v: e.v || '', videos: Array.isArray(e.videos) ? e.videos.map(video => newVideo(video)) : [], w: e.w || '', tp: e.tp || '', rv: e.rv || '', co: e.co || '', ty: e.ty || '', ok: e.ok || '', tc: e.tc || '', nt: e.nt || '', problems: Array.isArray(e.problems) ? e.problems.map(p => ({ ...p })) : [] });
+  t: e.t == null ? null : +e.t, ts: e.ts == null || !Number.isFinite(+e.ts) ? null : +e.ts, v: e.v || '', videos: Array.isArray(e.videos) ? e.videos.map(video => newVideo(video)) : [], w: e.w || '', tp: e.tp || '', rv: e.rv || '', co: e.co || '', ty: e.ty || '', ok: e.ok || '', tc: e.tc || '', nt: e.nt || '', problems: Array.isArray(e.problems) ? e.problems.map(p => ({ ...p })) : [] });
 
 function build() {
   const gone = new Set(user.filter(u => u.ov).map(u => u.ov));
-  entries = (window.DSA_DATA || []).map((e, i) => norm(e, 'file', 'h' + i)).filter(e => !gone.has(e.id)).concat(user.filter(u => !u.del).map(u => norm(u, 'user', u.id)));
+  entries = (window.DSA_DATA || []).map((e, i) => norm(e, 'file', 'h' + i)).filter(e => validISODate(e.d) && !gone.has(e.id))
+    .concat(user.filter(u => !u.del).map(u => norm(u, 'user', u.id)).filter(e => validISODate(e.d)));
   entries.sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
   const top = Math.max(new Date().getFullYear(), START_YEAR, ...entries.map(e => +e.d.slice(0, 4)));
   YEARS = Array.from({ length: top - START_YEAR + 1 }, (_, i) => START_YEAR + i);
@@ -162,9 +167,9 @@ function renderMix() {
   for (const e of entries) { const v = !!e.v, q = e.p > 0; if (v && q) both++; else if (v) vo++; else if (q) qo++; }
   const bars = (t, l) => { const mx = Math.max(1, ...l.map(x => x[1])); return `<div class="bl"><h3>${t}</h3>${l.length ? l.map(([k, v]) => `<div class="br2"><span title="${esc(k)}">${esc(k)}</span><span class="tr"><i data-w="${Math.round(v / mx * 100)}"></i></span><b>${v}</b></div>`).join('') : '<p class="hint">Nothing yet</p>'}</div>`; };
   const tot = both + vo + qo;
-  $('#mix').innerHTML = `<div class="facts"><div class="fact"><b>${num(both)}</b><span>days with video and questions</span></div><div class="fact"><b>${num(qo)}</b><span>question-only days</span></div></div>` +
+  $('#mix').innerHTML = `<div class="mix-grid"><div class="facts"><div class="fact"><b>${num(both)}</b><span>days with video and questions</span></div><div class="fact"><b>${num(qo)}</b><span>question-only days</span></div></div>` +
     bars('Platforms (days used)', tally(e => sp(e.w)).slice(0, 6)) + bars('Topics practised', tally(e => uniq([...sp(e.tp), ...sp(e.rv)])).slice(0, 7)) + bars('Difficulty (days)', tally(e => sp(e.ty))) +
-    (tally(e => sp(e.co)).length ? bars('Company prep (days)', tally(e => sp(e.co)).slice(0, 5)) : '');
+    (tally(e => sp(e.co)).length ? bars('Company prep (days)', tally(e => sp(e.co)).slice(0, 5)) : '') + '</div>';
   fit();
 }
 
@@ -175,11 +180,81 @@ function renderStreakCard() {
   $('#runs').innerHTML = top.length ? top.map(r => `<li><b>${plural(r.n, 'day')}</b><span>${fmtShort(r.s)} to ${fmtShort(r.e)}</span>${c.cur > 0 && r.e === live ? '<em class="tag add">Current</em>' : ''}</li>`).join('') : '<li class="hint">No streaks of 2 or more days yet.</li>';
 }
 function renderRadar() {
-  const m = new Map(), now = parse(todayISO());
-  for (const e of entries) for (const t of uniq([...sp(e.tp), ...sp(e.rv)])) { if (t === 'Contest' || t === 'POTD') continue; const x = m.get(t) || { n: 0, last: '' }; x.n++; if (e.d > x.last) x.last = e.d; m.set(t, x); }
-  const due = [...m].filter(([, x]) => x.n >= 3).map(([t, x]) => ({ t, n: x.n, last: x.last, days: Math.floor((now - parse(x.last)) / 864e5) })).filter(x => x.days >= 7)
-    .sort((a, b) => b.days * Math.log2(b.n + 1) - a.days * Math.log2(a.n + 1)).slice(0, 6);
-  $('#radar').innerHTML = due.length ? due.map(x => `<li><div><b>${esc(x.t)}</b><span>Last practised ${x.days} days ago · ${plural(x.n, 'day')} total</span></div><button type="button" class="chip" data-rev="${esc(x.t)}" aria-label="Log a revision of ${esc(x.t)}">Revise</button></li>`).join('') : '<li class="hint">Nothing overdue. Topics you have practised 3+ times appear here after a week without revision.</li>';
+  const today = todayISO(), todayDate = parse(today), topics = new Map(), events = [];
+  entries.forEach((entry, order) => {
+    if (!validISODate(entry.d) || entry.d > today) return;
+    const solved = topicNames(entry.tp), revised = topicNames(entry.rv), byTopic = new Map();
+    for (const topic of solved) {
+      const key = topic.toLowerCase();
+      if (key !== 'contest' && key !== 'potd' && !byTopic.has(key)) byTopic.set(key, { name: topic, revision: false });
+    }
+    for (const topic of revised) {
+      const key = topic.toLowerCase();
+      if (key === 'contest' || key === 'potd') continue;
+      const existing = byTopic.get(key);
+      if (existing) existing.revision = true;
+      else byTopic.set(key, { name: topic, revision: true });
+    }
+    for (const [key, activity] of byTopic) events.push({ ...activity, key, entry, order });
+  });
+  events.sort((a, b) => a.entry.d.localeCompare(b.entry.d) ||
+    (a.entry.ts == null ? 0 : a.entry.ts) - (b.entry.ts == null ? 0 : b.entry.ts) || a.order - b.order);
+
+  for (const event of events) {
+    const { entry, key, name, revision } = event;
+    let topic = topics.get(key);
+    if (!topic) {
+      topic = { name, practiceCount: 0, revisionCount: 0, successfulRevisions: 0, lastPracticed: '', lastRevision: '', lastOutcome: '', nextRevision: '' };
+      topics.set(key, topic);
+    }
+    topic.practiceCount++;
+    topic.lastPracticed = entry.d;
+    if (revision) {
+      topic.revisionCount++;
+      topic.lastRevision = entry.d;
+    }
+    const testResults = String(entry.tc || '').toUpperCase().match(/\bPASS\b|\bFAIL\b/g) || [];
+    const failed = String(entry.ok || '').toLowerCase() === 'no' || testResults.includes('FAIL');
+    const successful = !failed && (String(entry.ok || '').toLowerCase() === 'yes' || testResults.includes('PASS'));
+    topic.lastOutcome = failed ? 'weak' : successful ? 'successful' : 'unknown';
+    if (revision && successful) topic.successfulRevisions++;
+    const intervalIndex = successful ? Math.min(topic.successfulRevisions, REVISION_INTERVALS.length - 1) : 0;
+    const nextDate = parse(entry.d);
+    nextDate.setUTCDate(nextDate.getUTCDate() + REVISION_INTERVALS[intervalIndex]);
+    topic.nextRevision = iso(nextDate);
+  }
+
+  const due = { overdue: [], today: [], upcoming: [] };
+  for (const topic of topics.values()) {
+    const daysUntil = Math.floor((parse(topic.nextRevision) - todayDate) / 864e5);
+    topic.daysUntil = daysUntil;
+    topic.daysOverdue = Math.max(0, -daysUntil);
+    topic.daysSincePractice = Math.floor((todayDate - parse(topic.lastPracticed)) / 864e5);
+    topic.status = daysUntil < 0 ? 'Overdue' : daysUntil === 0 ? 'Due today' : daysUntil <= 3 ? 'Upcoming' : 'Scheduled';
+    if (daysUntil < 0) due.overdue.push(topic);
+    else if (daysUntil === 0) due.today.push(topic);
+    else if (daysUntil <= 3) due.upcoming.push(topic);
+  }
+  const priority = (a, b) => b.daysSincePractice - a.daysSincePractice || b.revisionCount - a.revisionCount ||
+    (b.lastOutcome === 'weak') - (a.lastOutcome === 'weak') || a.name.localeCompare(b.name);
+  due.overdue.sort((a, b) => b.daysOverdue - a.daysOverdue || priority(a, b));
+  due.today.sort(priority);
+  due.upcoming.sort((a, b) => a.nextRevision.localeCompare(b.nextRevision) || priority(a, b));
+
+  const top = [...due.overdue, ...due.today, ...due.upcoming].slice(0, RADAR_TOPIC_LIMIT);
+  const visible = {
+    overdue: top.filter(topic => topic.status === 'Overdue'),
+    today: top.filter(topic => topic.status === 'Due today'),
+    upcoming: top.filter(topic => topic.status === 'Upcoming')
+  };
+  const row = topic => {
+    const status = topic.status === 'Overdue' ? `Overdue by ${plural(topic.daysOverdue, 'day')}` :
+      topic.status === 'Due today' ? 'Due today' : `Due in ${plural(topic.daysUntil, 'day')}`;
+    return `<li><div><b>${esc(topic.name)}</b><span>${status}</span></div><button type="button" class="chip" data-rev="${esc(topic.name)}" aria-label="Log a revision of ${esc(topic.name)}">Revise</button></li>`;
+  };
+  const group = (title, items) => items.length ? `<li class="radar-group"><h3>${title}<span>${items.length}</span></h3></li>${items.map(row).join('')}` : '';
+  const html = group('Overdue', visible.overdue) + group('Due today', visible.today) + group('Upcoming', visible.upcoming);
+  $('#radar').innerHTML = html || '<li class="hint">No revisions are due today or within the next 3 days.</li>';
 }
 const msLeft = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n; };
 const fmtLeft = ms => `${Math.floor(ms / 36e5)}h ${Math.floor(ms % 36e5 / 6e4)}m`;
