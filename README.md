@@ -16,7 +16,7 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Platform Tracking: Organise activity by coding platform.
 - Company Preparation: Maintain company-specific preparation tags.
 - Daily Log: One compact card per calendar date groups all saved activities; search, filter, sort, edit, and delete individual records while retaining problem counts and completion status.
-- Revision Radar: Derive a topic-level spaced-repetition schedule from solved and revised topic history. Show the top eight priorities in compact overdue, due-today, or upcoming groups; successful revisions use 1, 3, 7, 14, 30, then 45-day intervals, while failed or unrecorded outcomes schedule a 1-day follow-up. Editing or deleting entries recalculates the schedule from saved activity.
+- Revision Radar: Rebuild topic schedules from saved solved and revised metadata using a controlled, case-insensitive alias taxonomy. The latest valid practice date wins; known aliases and reliable problem patterns map to one canonical DSA category, while ambiguous labels are excluded from priorities and listed for review. Show up to eight unique overdue, due-today, or upcoming topics. Imported completion/test-case outcomes are used only when present; app-created entries without recorded performance receive a consistent 1-day follow-up. Successful revisions advance through 3, 7, 14, 30, then 45-day intervals. Editing or deleting entries recalculates the schedule from saved activity.
 - Daily Goals: Set and monitor daily problem-solving targets.
 - Excel Export: Download the complete activity dataset as an Excel workbook.
 - Local Persistence: Automatically save new records using browser `localStorage`.

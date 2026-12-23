@@ -214,6 +214,8 @@ main>div{gap:20px}
 .runs li{background:#f7f8f6}
 .radar li{border-radius:12px}
 .radar .chip{flex:none}
+.radar .radar-review{padding:6px 2px 0;border:0;background:transparent;font-size:.82rem}
+.radar .radar-review summary{cursor:pointer}.radar .radar-review span{display:block;padding-top:4px}
 .years{gap:7px}
 .yr{background:#f8f9f6;border-radius:10px;padding:7px 12px}
 .yr[aria-pressed=true]{background:var(--navy);border-color:var(--navy)}

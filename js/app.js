@@ -20,6 +20,37 @@ const sp = value => (Array.isArray(value) ? value : typeof value === 'string' ? 
   .filter(item => typeof item === 'string').map(item => item.trim()).filter(Boolean);
 const topicNames = value => (Array.isArray(value) ? value : [value]).flatMap(item => typeof item === 'string' ? item.split(/[,\n]/) : [])
   .map(topic => topic.trim().replace(/\s+/g, ' ')).filter(Boolean);
+const topicKey = value => String(value).trim().toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+const TOPIC_ALIASES = new Map(Object.entries({
+  array: 'Arrays', arrays: 'Arrays', matrix: 'Matrices', matrices: 'Matrices', string: 'Strings', strings: 'Strings',
+  'linked list': 'Linked List', linkedlist: 'Linked List', 'linked list cycle': 'Linked List', 'linkedlist cycle': 'Linked List',
+  stack: 'Stack', stacks: 'Stack', queue: 'Queue', queues: 'Queue',
+  'binary search': 'Binary Search', binarysearch: 'Binary Search', 'linear search': 'Linear Search', linearsearch: 'Linear Search',
+  tree: 'Trees', trees: 'Trees', 'binary tree': 'Binary Trees', binarytree: 'Binary Trees', 'binary trees': 'Binary Trees',
+  bst: 'Binary Search Trees', 'binary search tree': 'Binary Search Trees', 'binary search trees': 'Binary Search Trees',
+  heap: 'Heap / Priority Queue', 'priority queue': 'Heap / Priority Queue', priorityqueue: 'Heap / Priority Queue',
+  hashset: 'Hash Table', 'hash set': 'Hash Table', 'hash table': 'Hash Table', hashtable: 'Hash Table',
+  hashmap: 'Hash Table', 'hash map': 'Hash Table',
+  'two pointer': 'Two Pointers', 'two pointers': 'Two Pointers', twopointer: 'Two Pointers',
+  'sliding window': 'Sliding Window', slidingwindow: 'Sliding Window',
+  'dynamic programming': 'Dynamic Programming', dynamicprogramming: 'Dynamic Programming', dp: 'Dynamic Programming',
+  graph: 'Graphs', graphs: 'Graphs', bfs: 'BFS', 'breadth first search': 'BFS', breadthfirstsearch: 'BFS',
+  dfs: 'DFS', 'depth first search': 'DFS', depthfirstsearch: 'DFS',
+  trie: 'Tries', tries: 'Tries', 'bit manipulation': 'Bit Manipulation', bitmanipulation: 'Bit Manipulation',
+  sorting: 'Sorting', sort: 'Sorting', greedy: 'Greedy', backtracking: 'Backtracking', recursion: 'Recursion',
+  'prefix sum': 'Prefix Sum', prefixsum: 'Prefix Sum', 'union find': 'Union Find', unionfind: 'Union Find',
+  'disjoint set union': 'Union Find', dsu: 'Union Find', hashing: 'Hash Table', math: 'Math',
+  kadane: 'Arrays', substring: 'Strings', substrings: 'Strings'
+}).map(([alias, canonical]) => [topicKey(alias), canonical]));
+for (const canonical of new Set(TOPIC_ALIASES.values())) TOPIC_ALIASES.set(topicKey(canonical), canonical);
+const IGNORED_TOPIC_KEYS = new Set(['contest', 'contest prev', 'potd', 'potd prev']);
+const canonicalTopic = value => {
+  const key = topicKey(value);
+  if (!key || IGNORED_TOPIC_KEYS.has(key)) return { ignored: true, name: '' };
+  if (key === 'loop' || key === 'loops') return { ignored: false, name: '', review: 'Loops' };
+  return TOPIC_ALIASES.has(key) ? { ignored: false, name: TOPIC_ALIASES.get(key) } :
+    { ignored: false, name: '', review: String(value).trim().replace(/\s+/g, ' ') };
+};
 const validISODate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && iso(parse(value)) === value;
 const uniq = a => [...new Set(a)];
 const newId = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -180,63 +211,66 @@ function renderStreakCard() {
   $('#runs').innerHTML = top.length ? top.map(r => `<li><b>${plural(r.n, 'day')}</b><span>${fmtShort(r.s)} to ${fmtShort(r.e)}</span>${c.cur > 0 && r.e === live ? '<em class="tag add">Current</em>' : ''}</li>`).join('') : '<li class="hint">No streaks of 2 or more days yet.</li>';
 }
 function renderRadar() {
-  const today = todayISO(), todayDate = parse(today), topics = new Map(), events = [];
-  entries.forEach((entry, order) => {
-    if (!validISODate(entry.d) || entry.d > today) return;
-    const solved = topicNames(entry.tp), revised = topicNames(entry.rv), byTopic = new Map();
-    for (const topic of solved) {
-      const key = topic.toLowerCase();
-      if (key !== 'contest' && key !== 'potd' && !byTopic.has(key)) byTopic.set(key, { name: topic, revision: false });
+  const today = todayISO(), todayDate = parse(today), activityByTopic = new Map(), reviewLabels = new Map();
+  const addTopic = (rawName, isRevision, entry) => {
+    const mapped = canonicalTopic(rawName);
+    if (mapped.ignored) return;
+    if (!mapped.name) {
+      const key = topicKey(mapped.review);
+      if (key) reviewLabels.set(key, mapped.review);
+      return;
     }
-    for (const topic of revised) {
-      const key = topic.toLowerCase();
-      if (key === 'contest' || key === 'potd') continue;
-      const existing = byTopic.get(key);
-      if (existing) existing.revision = true;
-      else byTopic.set(key, { name: topic, revision: true });
-    }
-    for (const [key, activity] of byTopic) events.push({ ...activity, key, entry, order });
-  });
-  events.sort((a, b) => a.entry.d.localeCompare(b.entry.d) ||
-    (a.entry.ts == null ? 0 : a.entry.ts) - (b.entry.ts == null ? 0 : b.entry.ts) || a.order - b.order);
+    let days = activityByTopic.get(mapped.name);
+    if (!days) { days = new Map(); activityByTopic.set(mapped.name, days); }
+    let activity = days.get(entry.d);
+    if (!activity) { activity = { revision: false, outcome: 'unknown' }; days.set(entry.d, activity); }
+    if (isRevision) activity.revision = true;
+    const testResults = entry.src === 'file' ? String(entry.tc || '').toUpperCase().match(/\bPASS\b|\bFAIL\b/g) || [] : [];
+    const failed = entry.src === 'file' && (String(entry.ok || '').toLowerCase() === 'no' || testResults.includes('FAIL'));
+    const successful = entry.src === 'file' && (String(entry.ok || '').toLowerCase() === 'yes' || testResults.includes('PASS'));
+    if (failed) activity.outcome = 'weak';
+    else if (successful && activity.outcome !== 'weak') activity.outcome = 'successful';
+  };
+  for (const entry of entries) {
+    if (!validISODate(entry.d) || entry.d > today) continue;
+    topicNames(entry.tp).forEach(name => addTopic(name, false, entry));
+    topicNames(entry.rv).forEach(name => addTopic(name, true, entry));
+  }
 
-  for (const event of events) {
-    const { entry, key, name, revision } = event;
-    let topic = topics.get(key);
-    if (!topic) {
-      topic = { name, practiceCount: 0, revisionCount: 0, successfulRevisions: 0, lastPracticed: '', lastRevision: '', lastOutcome: '', nextRevision: '' };
-      topics.set(key, topic);
+  const topics = [];
+  for (const [name, days] of activityByTopic) {
+    let stage = 0, lastPracticed = '', nextRevision = '', lastOutcome = 'unknown';
+    for (const [date, activity] of [...days].sort(([a], [b]) => a.localeCompare(b))) {
+      lastPracticed = date;
+      lastOutcome = activity.outcome;
+      let interval = REVISION_INTERVALS[0];
+      if (activity.revision && activity.outcome === 'successful') {
+        stage = Math.min(stage + 1, REVISION_INTERVALS.length - 1);
+        interval = REVISION_INTERVALS[stage];
+      } else {
+        stage = 0;
+      }
+      const nextDate = parse(date);
+      nextDate.setUTCDate(nextDate.getUTCDate() + interval);
+      nextRevision = iso(nextDate);
     }
-    topic.practiceCount++;
-    topic.lastPracticed = entry.d;
-    if (revision) {
-      topic.revisionCount++;
-      topic.lastRevision = entry.d;
-    }
-    const testResults = String(entry.tc || '').toUpperCase().match(/\bPASS\b|\bFAIL\b/g) || [];
-    const failed = String(entry.ok || '').toLowerCase() === 'no' || testResults.includes('FAIL');
-    const successful = !failed && (String(entry.ok || '').toLowerCase() === 'yes' || testResults.includes('PASS'));
-    topic.lastOutcome = failed ? 'weak' : successful ? 'successful' : 'unknown';
-    if (revision && successful) topic.successfulRevisions++;
-    const intervalIndex = successful ? Math.min(topic.successfulRevisions, REVISION_INTERVALS.length - 1) : 0;
-    const nextDate = parse(entry.d);
-    nextDate.setUTCDate(nextDate.getUTCDate() + REVISION_INTERVALS[intervalIndex]);
-    topic.nextRevision = iso(nextDate);
+    const daysUntil = Math.floor((parse(nextRevision) - todayDate) / 864e5);
+    topics.push({
+      name, lastPracticed, nextRevision, lastOutcome, stage, daysUntil,
+      daysOverdue: Math.max(0, -daysUntil),
+      daysSincePractice: Math.floor((todayDate - parse(lastPracticed)) / 864e5),
+      status: daysUntil < 0 ? 'Overdue' : daysUntil === 0 ? 'Due today' : daysUntil <= 3 ? 'Upcoming' : 'Scheduled'
+    });
   }
 
   const due = { overdue: [], today: [], upcoming: [] };
-  for (const topic of topics.values()) {
-    const daysUntil = Math.floor((parse(topic.nextRevision) - todayDate) / 864e5);
-    topic.daysUntil = daysUntil;
-    topic.daysOverdue = Math.max(0, -daysUntil);
-    topic.daysSincePractice = Math.floor((todayDate - parse(topic.lastPracticed)) / 864e5);
-    topic.status = daysUntil < 0 ? 'Overdue' : daysUntil === 0 ? 'Due today' : daysUntil <= 3 ? 'Upcoming' : 'Scheduled';
-    if (daysUntil < 0) due.overdue.push(topic);
-    else if (daysUntil === 0) due.today.push(topic);
-    else if (daysUntil <= 3) due.upcoming.push(topic);
+  for (const topic of topics) {
+    if (topic.status === 'Overdue') due.overdue.push(topic);
+    else if (topic.status === 'Due today') due.today.push(topic);
+    else if (topic.status === 'Upcoming') due.upcoming.push(topic);
   }
-  const priority = (a, b) => b.daysSincePractice - a.daysSincePractice || b.revisionCount - a.revisionCount ||
-    (b.lastOutcome === 'weak') - (a.lastOutcome === 'weak') || a.name.localeCompare(b.name);
+  const priority = (a, b) => b.daysSincePractice - a.daysSincePractice ||
+    (b.lastOutcome === 'weak') - (a.lastOutcome === 'weak') || b.stage - a.stage || a.name.localeCompare(b.name);
   due.overdue.sort((a, b) => b.daysOverdue - a.daysOverdue || priority(a, b));
   due.today.sort(priority);
   due.upcoming.sort((a, b) => a.nextRevision.localeCompare(b.nextRevision) || priority(a, b));
@@ -249,12 +283,14 @@ function renderRadar() {
   };
   const row = topic => {
     const status = topic.status === 'Overdue' ? `Overdue by ${plural(topic.daysOverdue, 'day')}` :
-      topic.status === 'Due today' ? 'Due today' : `Due in ${plural(topic.daysUntil, 'day')}`;
-    return `<li><div><b>${esc(topic.name)}</b><span>${status}</span></div><button type="button" class="chip" data-rev="${esc(topic.name)}" aria-label="Log a revision of ${esc(topic.name)}">Revise</button></li>`;
+      topic.status === 'Due today' ? 'Due today' : `Due in ${plural(topic.daysUntil, 'day')} (${fmtShort(topic.nextRevision)})`;
+    return `<li><div><b>${esc(topic.name)}</b><span>${status} · Last practiced: ${fmtShort(topic.lastPracticed)}</span></div><button type="button" class="chip" data-rev="${esc(topic.name)}" aria-label="Log a revision of ${esc(topic.name)}">Revise</button></li>`;
   };
   const group = (title, items) => items.length ? `<li class="radar-group"><h3>${title}<span>${items.length}</span></h3></li>${items.map(row).join('')}` : '';
   const html = group('Overdue', visible.overdue) + group('Due today', visible.today) + group('Upcoming', visible.upcoming);
-  $('#radar').innerHTML = html || '<li class="hint">No revisions are due today or within the next 3 days.</li>';
+  const review = [...reviewLabels.values()].sort((a, b) => a.localeCompare(b));
+  const reviewHtml = review.length ? `<li class="radar-review hint"><details><summary>Topic labels to review (${review.length})</summary><span>${review.map(esc).join(', ')}</span></details></li>` : '';
+  $('#radar').innerHTML = (html || '<li class="hint">No revisions are due today or within the next 3 days.</li>') + reviewHtml;
 }
 const msLeft = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1) - n; };
 const fmtLeft = ms => `${Math.floor(ms / 36e5)}h ${Math.floor(ms % 36e5 / 6e4)}m`;
