@@ -136,9 +136,11 @@ dialog::backdrop{background:rgba(11,29,51,.6)}
 .problemResult{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
 .problemResult strong{color:var(--ink);margin-right:auto}
 .problemWarning{color:#92400e;font-size:.84rem}
-.problemGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:8px}
+.problemGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding-top:8px;align-items:end}
 .problemDetails summary{font-size:.84rem;color:var(--accent);cursor:pointer;font-weight:600}
 .problemGrid label{min-width:0}
+.problemGrid input,.problemGrid select,.problemGrid textarea{height:44px;min-height:44px}
+.problemGrid textarea{resize:none;line-height:22px;padding-top:10px;padding-bottom:10px}
 .problemNotes{line-height:1.7}.problemNotes br{display:block}
 .contestCard{display:grid;gap:10px;margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#f8fafc}
 .contestCardHead{display:flex;align-items:center;justify-content:space-between;gap:10px}.contestCardHead h4{margin:0;font-size:.92rem}.contestCardHead p{margin:0}
