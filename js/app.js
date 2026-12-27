@@ -334,11 +334,13 @@ const GEMINI_SCHEMA = {
           url: { type: 'string' },
           primaryTopic: { type: 'string' },
           secondaryTopics: { type: 'array', items: { type: 'string' } },
+          primaryLogic: { type: 'string' },
+          secondaryLogic: { type: 'string' },
           difficulty: { type: 'string', enum: ['Easy', 'Medium', 'Hard', 'Unknown'] },
           uncertain: { type: 'boolean' },
           reason: { type: 'string' }
         },
-        required: ['id', 'input', 'title', 'platform', 'number', 'url', 'primaryTopic', 'secondaryTopics', 'difficulty', 'uncertain', 'reason']
+        required: ['id', 'input', 'title', 'platform', 'number', 'url', 'primaryTopic', 'secondaryTopics', 'primaryLogic', 'secondaryLogic', 'difficulty', 'uncertain', 'reason']
       }
     }
   },
@@ -418,7 +420,7 @@ class GeminiRequestManager {
     }
     const unresolved = [...missing.values()];
     if (!unresolved.length) return items.map(item => resultMap.get(item.id));
-    const prompt = `Identify each coding problem using its actual characteristics, not only its title. Do not fabricate metadata: leave unknown values empty and set uncertain=true when identity or classification is uncertain. Return exactly one result per input, preserving id and input. Distinguish one primary DSA topic from up to three relevant secondary topics. Inputs: ${JSON.stringify(unresolved.map(({ id, input, platform }) => ({ id, input, platform: platform || '' })))}`;
+    const prompt = `Identify each coding problem using its actual characteristics, not only its title. Do not fabricate metadata: leave unknown values empty and set uncertain=true when identity or classification is uncertain. Return exactly one result per input, preserving id and input. Distinguish one primary DSA topic from up to three relevant secondary topics. Return primaryLogic and secondaryLogic as concise known solution-logic fields only when supported. Inputs: ${JSON.stringify(unresolved.map(({ id, input, platform }) => ({ id, input, platform: platform || '' })))}`;
     const parsed = await this.generateJson(prompt, GEMINI_SCHEMA, 'problems', 4096);
     if (!Array.isArray(parsed.problems)) throw new Error('Gemini returned an incomplete response. Your problem inputs are still in the form; retry when ready.');
     const returned = new Map(parsed.problems.map(p => [p.id, p]));
@@ -430,6 +432,8 @@ class GeminiRequestManager {
         number: String(result.number || '').trim(), url: String(result.url || '').trim(),
         primaryTopic: String(result.primaryTopic || '').trim(),
         secondaryTopics: Array.isArray(result.secondaryTopics) ? result.secondaryTopics.map(String).map(s => s.trim()).filter(Boolean).slice(0, 3) : [],
+        primaryLogic: String(result.primaryLogic || '').trim(),
+        secondaryLogic: String(result.secondaryLogic || '').trim(),
         difficulty: ['Easy', 'Medium', 'Hard'].includes(result.difficulty) ? result.difficulty : 'Unknown',
         uncertain: !!result.uncertain || !result.title || !result.primaryTopic, reason: String(result.reason || '')
       };
@@ -486,13 +490,11 @@ function recHTML(day) {
   const completion = day.ok === 'Yes' ? '<span class="st ok"><b aria-hidden="true">✓</b> Completed</span>' :
     day.ok === 'No' ? '<span class="st no">Not completed</span>' : day.p ? '<span class="st unrecorded">Completion not recorded</span>' : '';
   const combine = getter => uniq(day.records.flatMap(getter).filter(Boolean)).join(', ');
-  const completionStatus = day.p ? (day.ok === 'Yes' ? 'Yes' : day.ok === 'No' ? 'No' : 'Not recorded') : '';
   const metadata = [
     ['Video topic', uniq(videoTitles).join(', ')], ['Platforms', combine(record => sp(record.w))],
     ['Company prep', combine(record => sp(record.co))], ['Topics solved', combine(record => sp(record.tp))],
     ['Topics revised', combine(record => sp(record.rv))], ['Difficulty', combine(record => sp(record.ty))],
-    ['Completed', completionStatus], ['Test cases', combine(record => sp(record.tc))],
-    ['Time spent', day.t == null ? 'Not logged' : fmtMin(day.t)],
+    ['Time spent', Number.isFinite(day.t) && day.t > 0 ? fmtMin(day.t) : ''],
     ['Notes', combine(record => record.nt ? [record.nt] : [])]
   ].filter(([, value]) => value).map(([key, value]) => `<dt>${key}</dt><dd>${esc(value)}</dd>`).join('');
   const videos = day.records.flatMap(record => record.videos).map((video, i) => {
@@ -669,16 +671,29 @@ function openForm(e, pre) {
   const legacyData = !e || !Array.isArray(e.problems) || e.problems.length === 0;
   F = { id: e && e.src === 'user' ? e.id : null, ov: e ? (e.src === 'file' ? e.id : e.ov) : '', ph: e ? e.ph : null, k: { v: e ? (!!e.v || !!e.videos?.length || e.t != null) : false, q: e ? e.p > 0 : true }, legacyTimeOnly: !!(e && e.t != null && !e.v && !e.videos?.length), videos: e && Array.isArray(e.videos) && e.videos.length ? e.videos.map(video => newVideo(video)) : e && e.v ? [newVideo({ topic: e.v, manualFields: ['topic'] })] : [newVideo()], ok: 'Yes', tc: 'PASS',
     sel: { w: new Set(e ? sp(e.w) : last ? sp(last.w) : []), co: new Set(e ? sp(e.co) : []), tp: new Set(e ? sp(e.tp) : []), rv: new Set(e ? sp(e.rv) : []), ty: new Set(e ? sp(e.ty) : []) },
-    problems: e && Array.isArray(e.problems) ? e.problems.map(p => ({ ...p, input: String(p.input || p.title || ''), id: p.id || newId(), secondaryTopics: Array.isArray(p.secondaryTopics) ? [...p.secondaryTopics] : [], classifiedKey: p.primaryTopic ? classifyCacheKey(String(p.input || p.title || ''), p.platform || '') : '' })) : [],
+    problems: e && Array.isArray(e.problems) ? e.problems.map(p => ({ ...p, input: String(p.input || p.title || ''), id: p.id || newId(), title: String(p.title || ''), number: String(p.number || ''), url: String(p.url || ''), platform: String(p.platform || ''), primaryTopic: String(p.primaryTopic || ''), secondaryTopics: Array.isArray(p.secondaryTopics) ? [...p.secondaryTopics] : [], primaryLogic: String(p.primaryLogic || ''), secondaryLogic: String(p.secondaryLogic || ''), notes: String(p.notes || ''), contest: !!p.contest, difficulty: p.difficulty || 'Unknown', classifiedKey: p.primaryTopic ? classifyCacheKey(String(p.input || p.title || ''), p.platform || '') : '' })) : [],
     legacyN: e && legacyData ? e.n : 0, legacyR: e && legacyData ? e.r : 0, legacyW: e && legacyData ? e.w : '', legacyTp: e && legacyData ? e.tp : '', legacyRv: e && legacyData ? e.rv : '', legacyTy: e && legacyData ? e.ty : '' };
   $('#form').reset(); $('#fErr').textContent = ''; $('#dlgT').textContent = e ? 'Edit entry' : 'Log a day'; $('#saveAgain').hidden = !!e;
   $('#fDate').max = todayISO(); $('#fDate').value = e ? e.d : todayISO();
-  $('#fNote').value = e ? e.nt : '';
+  $('#fNote').value = e && (!e.problems || !e.problems.length) ? e.nt : '';
+  if (e && Array.isArray(e.problems) && e.problems.length) {
+    for (const problem of F.problems) {
+      if (!problem.notes) {
+        const title = String(problem.title || problem.input || '').trim();
+        const line = String(e.nt || '').split('\n').find(item => title && item.includes(title));
+        if (line) {
+          problem.contest = problem.contest || /\bContest(?:\s*\([^)]*\))?/.test(line);
+          const markerMatch = line.match(/(?:Contest(?:\s*\([^)]*\))?)(?::\s*|\s*-?\s*)?(.*)$/);
+          problem.notes = String(markerMatch?.[1] || '').trim();
+        }
+      }
+    }
+  }
   $('#fH').value = e && e.t != null ? Math.floor(e.t / 60) : ''; $('#fM').value = e && e.t != null ? e.t % 60 : '';
   $('#problemStatus').textContent = '';
-  if (pre && pre.rv) F.problems.push({ id: newId(), input: pre.rv, title: pre.rv, platform: '', number: '', url: '', primaryTopic: pre.rv, secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', activity: 'Revised', classifiedKey: classifyCacheKey(pre.rv, '') });
+  if (pre && pre.rv) F.problems.push({ id: newId(), input: pre.rv, title: pre.rv, platform: '', number: '', url: '', primaryTopic: pre.rv, secondaryTopics: [], primaryLogic: '', secondaryLogic: '', notes: '', contest: false, difficulty: 'Unknown', uncertain: false, reason: '', activity: 'Revised', classifiedKey: classifyCacheKey(pre.rv, '') });
   if (!F.problems.length && !F.legacyN && !F.legacyR) F.problems.push(newProblem());
-  GROUPS.forEach(chips); syncForm(); renderVideoInputs(); renderProblemInputs();
+  GROUPS.forEach(chips); syncForm(); renderVideoInputs(); renderProblemInputs(); renderContestCard();
   dlg.showModal ? dlg.showModal() : dlg.setAttribute('open', ''); (e ? $('#fDate') : $('#problemInputs input')).focus();
 }
 const closeForm = () => dlg.close ? dlg.close() : dlg.removeAttribute('open');
@@ -741,12 +756,51 @@ function problemAggregation() {
   };
 }
 function newProblem() {
-  return { id: newId(), input: '', platform: '', number: '', url: '', title: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', activity: 'Revised', classifiedKey: '', status: 'pending' };
+  return { id: newId(), input: '', platform: '', number: '', url: '', title: '', primaryTopic: '', secondaryTopics: [], primaryLogic: '', secondaryLogic: '', notes: '', contest: false, difficulty: 'Unknown', uncertain: false, reason: '', activity: 'Revised', classifiedKey: '', status: 'pending' };
 }
 function updateProblemSummary() {
   const a = problemAggregation();
   const mins = F.k.v ? (+$('#fH').value || 0) * 60 + (+$('#fM').value || 0) : 0;
   $('#problemSummary').innerHTML = `<span><b>${a.total}</b> total</span><span><b>${a.n}</b> new</span><span><b>${a.r}</b> revised</span>${mins ? `<span><b>${esc(fmtMin(mins))}</b> time</span>` : ''}`;
+}
+function mergeProblemMetadata(problem, extracted) {
+  for (const field of ['title', 'number', 'url', 'platform', 'primaryTopic', 'primaryLogic', 'secondaryLogic']) {
+    if (typeof extracted[field] === 'string' && extracted[field].trim() && !String(problem[field] || '').trim()) {
+      problem[field] = extracted[field].trim();
+    }
+  }
+  if ((!Array.isArray(problem.secondaryTopics) || !problem.secondaryTopics.length) && Array.isArray(extracted.secondaryTopics)) {
+    problem.secondaryTopics = extracted.secondaryTopics.map(String).map(topic => topic.trim()).filter(Boolean).slice(0, 3);
+  }
+  if ((!problem.difficulty || problem.difficulty === 'Unknown') && ['Easy', 'Medium', 'Hard'].includes(extracted.difficulty)) {
+    problem.difficulty = extracted.difficulty;
+  }
+  if (extracted.uncertain != null) problem.uncertain = !!extracted.uncertain;
+  if (typeof extracted.reason === 'string') problem.reason = extracted.reason;
+  if (extracted.input) problem.input = extracted.input;
+  if (extracted.classifiedKey) problem.classifiedKey = extracted.classifiedKey;
+  problem.status = 'ready';
+}
+function renderContestCard() {
+  const card = $('#contestCard');
+  if (!card) return;
+  const problems = F?.problems || [];
+  card.innerHTML = problems.length ? `
+    <div class="contestCardHead"><h4>Contest</h4><p class="hint">Select the problem numbers that were solved in a contest.</p></div>
+    <div class="contestNumbers">${problems.map((problem, i) => `<button type="button" class="contestNumber${problem.contest ? ' active' : ''}" data-contest-index="${i}" aria-pressed="${!!problem.contest}" aria-label="Mark problem ${i + 1} as contest">${i + 1}</button>`).join('')}</div>` :
+    '<div class="contestCardHead"><h4>Contest</h4><p class="hint">Add problems to select contest numbers.</p></div>';
+}
+function compileProblemNotes() {
+  if (!F) return '';
+  return F.problems.filter(problem => problem.input.trim()).map((problem, i) => {
+    const title = String(problem.title || problem.input || `Problem ${i + 1}`).trim();
+    const number = String(problem.number || '').trim();
+    const contest = problem.contest ? `Contest${problem.platform ? ` (${problem.platform})` : ''}` : '';
+    const note = String(problem.notes || '').trim();
+    const left = `${i + 1}${number ? ' ' + number : ''} ${title}`;
+    const suffix = [contest, note].filter(Boolean).join(': ');
+    return suffix ? `${left} - ${suffix}` : `${left}`;
+  }).join('\n');
 }
 function updateProblemResult(card, problem) {
   const ready = problem.classifiedKey && problem.classifiedKey === classifyCacheKey(problem.input, problem.platform);
@@ -760,10 +814,14 @@ function renderProblemInputs() {
     const activity = x.activity === 'Revised' ? 'Revised' : 'New';
     const detail = `<details class="problemDetails"><summary>${x.uncertain ? 'Review uncertain result' : 'Edit classification'}</summary><div class="problemGrid">
       <label>Title<input data-problem-field="title" value="${esc(x.title || '')}" maxlength="120"></label>
-      <label>Number / URL<input data-problem-field="number" value="${esc(x.number || x.url || '')}" maxlength="300"></label>
+      <label>Problem number<input data-problem-field="number" value="${esc(x.number || '')}" maxlength="80"></label>
+      <label>URL<input data-problem-field="url" value="${esc(x.url || '')}" maxlength="300" placeholder="https://"></label>
       <label>Primary topic<input data-problem-field="primaryTopic" value="${esc(x.primaryTopic || '')}" maxlength="60"></label>
-      <label>Secondary topics<input data-problem-field="secondaryTopics" value="${esc((x.secondaryTopics || []).join(', '))}" maxlength="180"></label>
+      <label>Secondary topic<input data-problem-field="secondaryTopics" value="${esc((x.secondaryTopics || []).join(', '))}" maxlength="180"></label>
+      <label>Primary logic<input data-problem-field="primaryLogic" value="${esc(x.primaryLogic || '')}" maxlength="120"></label>
+      <label>Secondary logic<input data-problem-field="secondaryLogic" value="${esc(x.secondaryLogic || '')}" maxlength="120"></label>
       <label>Difficulty<select data-problem-field="difficulty"><option>Unknown</option><option>Easy</option><option>Medium</option><option>Hard</option></select></label>
+      <label class="problemNotesField">Notes<textarea data-problem-field="notes" rows="2" maxlength="500" placeholder="Problem-specific notes">${esc(x.notes || '')}</textarea></label>
     </div></details>`;
     return `<article class="problemCard${x.uncertain ? ' uncertain' : ''}" data-problem="${i}">
       <div class="problemInputsRow">
@@ -773,6 +831,7 @@ function renderProblemInputs() {
           <button type="button" class="activity-option" data-problem-activity="New" aria-pressed="${activity === 'New'}">New</button>
           <button type="button" class="activity-option" data-problem-activity="Revised" aria-pressed="${activity === 'Revised'}">Revised</button>
         </div></div>
+        <button type="button" class="contestToggle${x.contest ? ' active' : ''}" data-contest-toggle aria-pressed="${!!x.contest}" title="Mark this problem as a contest problem"><span>Contest</span><i aria-hidden="true">${x.contest ? 'ON' : 'OFF'}</i></button>
         <button type="button" class="btn dl removeProblem" data-remove-problem="${i}" aria-label="Remove problem ${i + 1}">Remove</button>
       </div>
       <div class="problemResult"></div>
@@ -803,7 +862,7 @@ async function processProblems() {
     for (const result of results) {
       const problem = F.problems.find(p => p.id === result.id);
       if (!problem) continue;
-      Object.assign(problem, result, { classifiedKey: classifyCacheKey(result.input, result.platform), status: 'ready' });
+      mergeProblemMetadata(problem, { ...result, classifiedKey: classifyCacheKey(result.input, result.platform) });
     }
     $('#problemStatus').textContent = `Identified ${plural(results.length, 'problem')}. Review before saving.`;
   } catch (error) {
@@ -812,6 +871,7 @@ async function processProblems() {
     $('#problemStatus').textContent = error.message;
   } finally { if (F === formState) $('#processProblems').disabled = false; }
   renderProblemInputs();
+  renderContestCard();
 }
 async function retryProblem(problemId) {
   const formState = F, problem = F?.problems.find(p => p.id === problemId);
@@ -820,13 +880,14 @@ async function retryProblem(problemId) {
   try {
     const [result] = await geminiManager.classifyBatch([{ id: problem.id, input: problem.input.trim(), platform: problem.platform, activity: problem.activity }], true);
     if (F !== formState) return;
-    Object.assign(problem, result, { classifiedKey: classifyCacheKey(result.input, result.platform), status: 'ready' });
+    mergeProblemMetadata(problem, { ...result, classifiedKey: classifyCacheKey(result.input, result.platform) });
     $('#problemStatus').textContent = `Identified ${problem.title || problem.input}.`;
   } catch (error) {
     if (F !== formState) return;
     problem.status = 'error'; problem.reason = error.message; $('#problemStatus').textContent = error.message;
   }
   renderProblemInputs();
+  renderContestCard();
 }
 function submitForm(ev) {
   ev.preventDefault(); const again = ev.submitter && ev.submitter.dataset.again;
@@ -861,6 +922,8 @@ function submitForm(ev) {
   else if (!F.k.v && !F.k.q && !(hasT && mins > 0)) err = 'Choose Video, Questions or enter the time spent.';
   if (err) { $('#fErr').textContent = err; return; }
   const q = F.k.q, pick = g => q ? [...F.sel[g]] : [];
+  const compiledProblemNotes = compileProblemNotes();
+  const combinedNotes = [compiledProblemNotes, $('#fNote').value.trim()].filter(Boolean).join('\n');
   const rec = { id: F.id || newId(), d, ph: F.ph ? (F.ph === 'Learning' ? 'L' : 'C') : (d < '2025-12-02' ? 'L' : 'C'), n: N, r: R, t: hasT ? mins : null, v: vid,
     videos: videos.map(video => {
       const parsedUrl = youtubeVideoUrl(video.url);
@@ -871,10 +934,11 @@ function submitForm(ev) {
     w: q && F.problems.length ? agg.platforms.join(', ') : (q ? F.legacyW : ''), co: pick('co').join(', '),
     tp: q && F.problems.length ? agg.nTopics.join(', ') : (q ? F.legacyTp : ''), rv: q && F.problems.length ? agg.rTopics.join(', ') : (q ? F.legacyRv : ''),
     ty: q && F.problems.length ? agg.difficulties.join(', ') : (q ? F.legacyTy : ''),
-    ok: q ? 'Yes' : '', tc: q ? 'PASS' : '', nt: $('#fNote').value.trim(), ts: Date.now(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ok: q ? 'Yes' : '', tc: q ? 'PASS' : '', nt: combinedNotes, ts: Date.now(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
     problems: q ? F.problems.filter(p => p.input.trim()).map(p => ({
       id: p.id, input: p.input.trim(), title: p.title || '', platform: p.platform || '', number: p.number || '', url: p.url || '',
-      primaryTopic: p.primaryTopic || '', secondaryTopics: [...(p.secondaryTopics || [])], difficulty: p.difficulty || 'Unknown',
+      primaryTopic: p.primaryTopic || '', secondaryTopics: [...(p.secondaryTopics || [])], primaryLogic: p.primaryLogic || '', secondaryLogic: p.secondaryLogic || '',
+      difficulty: p.difficulty || 'Unknown', notes: p.notes || '', contest: !!p.contest,
       uncertain: !!p.uncertain, reason: p.reason || '', activity: p.activity === 'Revised' ? 'Revised' : 'New'
     })) : [] };
   if (F.ov) rec.ov = F.ov;
@@ -999,7 +1063,7 @@ function init() {
       renderVideoInputs();
     }
   };
-  $('#addProblem').onclick = () => { F.problems.push(newProblem()); renderProblemInputs(); $('#problemInputs article:last-child [data-problem-input]').focus(); };
+  $('#addProblem').onclick = () => { F.problems.push(newProblem()); renderProblemInputs(); renderContestCard(); $('#problemInputs article:last-child [data-problem-input]').focus(); };
   $('#fH').oninput = $('#fM').oninput = updateProblemSummary;
   $('#problemInputs').oninput = e => {
     const card = e.target.closest('[data-problem]');
@@ -1008,11 +1072,15 @@ function init() {
     if (!problem) return;
     if (e.target.matches('[data-problem-input]')) {
       if (problem.input !== e.target.value) {
-        Object.assign(problem, { input: e.target.value, title: '', number: '', url: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', classifiedKey: '', status: 'pending' });
+        problem.input = e.target.value;
+        problem.classifiedKey = '';
+        problem.status = 'pending';
       }
     } else if (e.target.matches('[data-problem-platform]')) {
       if (problem.platform !== e.target.value) {
-        Object.assign(problem, { platform: e.target.value, title: '', number: '', url: '', primaryTopic: '', secondaryTopics: [], difficulty: 'Unknown', uncertain: false, reason: '', classifiedKey: '', status: 'pending' });
+        problem.platform = e.target.value;
+        problem.classifiedKey = '';
+        problem.status = 'pending';
       }
     } else if (e.target.dataset.problemField) {
       const field = e.target.dataset.problemField;
@@ -1038,6 +1106,19 @@ function init() {
     updateProblemSummary();
   };
   $('#problemInputs').onclick = async e => {
+    const contestToggle = e.target.closest('[data-contest-toggle]');
+    if (contestToggle) {
+      const card = contestToggle.closest('[data-problem]');
+      const problem = F.problems[+card.dataset.problem];
+      if (problem) {
+        problem.contest = !problem.contest;
+        contestToggle.classList.toggle('active', problem.contest);
+        contestToggle.setAttribute('aria-pressed', String(problem.contest));
+        contestToggle.querySelector('i').textContent = problem.contest ? 'ON' : 'OFF';
+        renderContestCard();
+      }
+      return;
+    }
     const activity = e.target.closest('[data-problem-activity]');
     if (activity) {
       const card = activity.closest('[data-problem]');
@@ -1047,13 +1128,21 @@ function init() {
       return;
     }
     const remove = e.target.closest('[data-remove-problem]');
-    if (remove) { F.problems.splice(+remove.dataset.removeProblem, 1); renderProblemInputs(); return; }
+    if (remove) { F.problems.splice(+remove.dataset.removeProblem, 1); renderProblemInputs(); renderContestCard(); return; }
     const retry = e.target.closest('[data-retry-problem]');
     if (retry) retryProblem(F.problems[+retry.dataset.retryProblem]?.id);
   };
   form.addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
-    if (t.dataset.k) { F.k[t.dataset.k] = !F.k[t.dataset.k]; if (t.dataset.k === 'v' && !F.k.v) F.legacyTimeOnly = false; syncForm(); updateProblemSummary(); }
+    if (t.dataset.contestIndex !== undefined) {
+      const problem = F.problems[+t.dataset.contestIndex];
+      if (problem) {
+        problem.contest = !problem.contest;
+        renderContestCard();
+        renderProblemInputs();
+      }
+    }
+    else if (t.dataset.k) { F.k[t.dataset.k] = !F.k[t.dataset.k]; if (t.dataset.k === 'v' && !F.k.v) F.legacyTimeOnly = false; syncForm(); updateProblemSummary(); }
     else if (t.dataset.g) { const s = F.sel[t.dataset.g]; s.has(t.dataset.v) ? s.delete(t.dataset.v) : s.add(t.dataset.v); t.setAttribute('aria-pressed', String(s.has(t.dataset.v))); }
     else if (t.dataset.step) { const i = $('#' + t.dataset.step); i.value = Math.min(500, Math.max(0, (+i.value || 0) + +t.dataset.d)); syncForm(); }
     else if (t.dataset.pre) { $('#fH').value = Math.floor(+t.dataset.pre / 60); $('#fM').value = +t.dataset.pre % 60; updateProblemSummary(); }
