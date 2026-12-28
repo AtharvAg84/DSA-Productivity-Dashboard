@@ -45,6 +45,7 @@
   const defaultState = () => ({
     completed: false,
     logEntryId: "",
+    linkedExistingEntry: false,
     customUrl: "",
     activity: "New",
     completionType: "",
@@ -123,6 +124,7 @@
       stateById.set(item.id, {
         completed: item.completed === true,
         logEntryId: typeof item.logEntryId === "string" ? item.logEntryId : "",
+        linkedExistingEntry: item.linkedExistingEntry === true,
         customUrl: typeof item.customUrl === "string" ? item.customUrl : "",
         activity: item.activity === "Revised" ? "Revised" : "New",
         completionType:
@@ -239,6 +241,21 @@
         byId?.completionType === "retrospective"
           ? "retrospective"
           : "normal";
+      if (byId && state.linkedExistingEntry) {
+        const nextState = {
+          ...state,
+          completionType: "retrospective",
+          actualPracticeDate: byId.d || state.actualPracticeDate || "",
+        };
+        if (
+          nextState.completionType !== state.completionType ||
+          nextState.actualPracticeDate !== state.actualPracticeDate
+        ) {
+          next.set(id, nextState);
+          changed = true;
+        }
+        continue;
+      }
       if (
         byId &&
         (byId.targetId === id ||
@@ -302,6 +319,7 @@
         completed: false,
         logEntryId: "",
         completionType: "",
+        linkedExistingEntry: false,
         actualPracticeDate: "",
         retrospectiveLoggedAt: "",
       });

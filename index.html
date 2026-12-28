@@ -175,11 +175,12 @@
 <dialog id="targetRetrospectiveDialog" class="target-dialog" aria-labelledby="targetRetrospectiveTitle">
   <form id="targetRetrospectiveForm">
     <div class="target-dialog-head"><div><h2 id="targetRetrospectiveTitle">Did Earlier This Month</h2><p id="targetRetrospectiveName"></p></div><button type="button" class="x target-dialog-close" id="targetRetrospectiveCancel" aria-label="Close">×</button></div>
-    <div class="target-retrospective-fields">
+    <div id="targetRetrospectiveExisting" class="target-retrospective-existing" hidden></div>
+    <div id="targetRetrospectiveDateFields" class="target-retrospective-fields">
       <label for="targetRetrospectiveDate">Actual practice date<input id="targetRetrospectiveDate" type="date" required></label>
       <p class="target-retrospective-hint">Choose the date you actually practised this question. Only earlier dates in the current calendar month are allowed.</p>
     </div>
-    <div class="target-practice-options" role="radiogroup" aria-label="Practice type">
+    <div id="targetRetrospectiveActivityFields" class="target-practice-options" role="radiogroup" aria-label="Practice type">
       <label class="target-practice-option"><input type="radio" name="activity" value="New"><span><strong>New</strong><small>First time solving this question</small></span></label>
       <label class="target-practice-option"><input type="radio" name="activity" value="Revised"><span><strong>Revised</strong><small>Revisiting a question you have solved</small></span></label>
     </div>
@@ -197,7 +198,7 @@
   </form>
 </dialog>
 <dialog id="targetUndoDialog" class="target-dialog" aria-labelledby="targetUndoTitle">
-  <div class="target-dialog-head"><div><h2 id="targetUndoTitle">Undo this completion?</h2><p id="targetUndoName"></p><p class="target-undo-note">This removes the linked Daily Log entry and returns the target to pending.</p></div><button type="button" class="x target-dialog-close" id="targetUndoCancel" aria-label="Close">×</button></div>
+  <div class="target-dialog-head"><div><h2 id="targetUndoTitle">Undo this completion?</h2><p id="targetUndoName"></p><p class="target-undo-note" id="targetUndoNote">This removes the linked Daily Log entry and returns the target to pending.</p></div><button type="button" class="x target-dialog-close" id="targetUndoCancel" aria-label="Close">×</button></div>
   <div class="target-dialog-actions"><button type="button" class="btn" id="targetUndoCancelBottom">Keep completed</button><button type="button" class="btn dl" id="targetUndoConfirm">Undo completion</button></div>
 </dialog>
 <dialog id="cel" class="cel" aria-labelledby="celT"><div class="cf" id="cf" aria-hidden="true"></div><div class="celbox"><div class="medal" id="celN"></div><h2 id="celT"></h2><p id="celP"></p><button type="button" class="btn primary lg" id="celX">Keep going</button></div></dialog>

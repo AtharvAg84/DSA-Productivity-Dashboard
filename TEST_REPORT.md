@@ -41,3 +41,15 @@ Test date: 2026-12-28
 ## Gemini limitation
 
 Gemini enrichment remains client-side, reusing `GeminiRequestManager`, the existing Settings API key, and the existing cache. This static app does not have a server-side backend or server-side secret.
+
+## Follow-up: existing entry auto-detection
+
+On 2026-12-28, a browser regression test seeded a matching LeetCode entry dated 2026-12-15 as Revised, then used “Did Earlier This Month”:
+
+- The dialog detected the exact problem by platform and canonical URL.
+- It showed the recorded date and Revised classification without date or activity inputs.
+- Confirm linked the target to the existing Daily Log entry; the log still had one entry and no new chart count was created.
+- Undo unlinked the target while preserving the original Daily Log entry.
+- After reload, the target remained retrospectively complete with the existing entry ID and recorded activity date.
+- With no matching entry, the date and New/Revised controls remain visible and confirmation stays disabled until valid inputs are supplied.
+- Test browser storage was cleared afterward.

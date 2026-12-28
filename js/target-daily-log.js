@@ -40,6 +40,13 @@
     return logger.findProblemOnDate(target, practiceDate);
   }
 
+  function findProblemInCurrentMonth(target) {
+    const logger = window.DSA_JOURNEY_LOG;
+    if (!logger || typeof logger.findProblemInCurrentMonth !== "function")
+      return null;
+    return logger.findProblemInCurrentMonth(target);
+  }
+
   window.DSA_TARGET_DAILY_LOG = {
     prepare,
     create,
@@ -47,5 +54,6 @@
     readEntry,
     readEntryForTarget,
     findProblemOnDate,
+    findProblemInCurrentMonth,
   };
 })();

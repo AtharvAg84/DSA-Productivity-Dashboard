@@ -37,6 +37,7 @@
   let notesTargetId = "";
   let retrospectiveTargetId = "";
   let retrospectiveDuplicate = null;
+  let retrospectiveExistingEntry = null;
   let completionBusy = false;
   let retrospectiveBusy = false;
   let initialized = false;
@@ -310,9 +311,10 @@
 
   function closeRetrospective() {
     if (retrospectiveBusy) return;
-    closeRetrospective();
+    $("#targetRetrospectiveDialog").close();
     retrospectiveTargetId = "";
     retrospectiveDuplicate = null;
+    retrospectiveExistingEntry = null;
   }
 
   function setCompletionBusy(busy) {
@@ -356,6 +358,7 @@
       if (!window.DSA_TARGET_STORAGE.update(target.id, {
         completed: true,
         logEntryId: result.id,
+        linkedExistingEntry: false,
         activity,
         completionType: result.completionType || "normal",
         actualPracticeDate: result.actualPracticeDate || todayISO(),
@@ -441,6 +444,11 @@
     const activity = new FormData($("#targetRetrospectiveForm")).get("activity");
     const dateValue = $("#targetRetrospectiveDate").value;
     const target = window.DSA_TARGET_STORAGE.getById(retrospectiveTargetId);
+    if (retrospectiveExistingEntry) {
+      $("#targetConfirmRetrospective").disabled =
+        retrospectiveBusy || !target || target.completed;
+      return;
+    }
     const dateValid =
       dateValue &&
       dateValue.slice(0, 7) === todayISO().slice(0, 7) &&
@@ -475,9 +483,27 @@
     const target = window.DSA_TARGET_STORAGE.getById(id);
     if (!target) return;
     retrospectiveTargetId = id;
+    retrospectiveExistingEntry =
+      DSA_TARGET_DAILY_LOG.findProblemInCurrentMonth(target);
     $("#targetRetrospectiveForm").reset();
     retrospectiveDuplicate = null;
     $("#targetRetrospectiveName").textContent = target.title;
+    $("#targetRetrospectiveExisting").hidden = !retrospectiveExistingEntry;
+    $("#targetRetrospectiveExisting").textContent = retrospectiveExistingEntry
+      ? `Already in your Daily Log on ${formatDate(retrospectiveExistingEntry.practiceDate)} as ${retrospectiveExistingEntry.activity}. This will link that entry; no date or practice type is needed, and no new chart count will be added.`
+      : "";
+    $("#targetRetrospectiveDateFields").hidden =
+      !!retrospectiveExistingEntry;
+    $("#targetRetrospectiveActivityFields").hidden =
+      !!retrospectiveExistingEntry;
+    $("#targetRetrospectiveDuplicate").hidden =
+      !!retrospectiveExistingEntry;
+    $("#targetRetrospectiveDuplicateConfirm").hidden =
+      !!retrospectiveExistingEntry;
+    $("#targetConfirmRetrospective").textContent =
+      retrospectiveExistingEntry
+        ? "Link existing Daily Log entry"
+        : "Confirm earlier practice";
     $("#targetRetrospectiveDate").min = `${todayISO().slice(0, 7)}-01`;
     const yesterday = parseDate(todayISO());
     yesterday.setDate(yesterday.getDate() - 1);
@@ -492,15 +518,18 @@
         : "This target has a normal completion. Undo it before recording a retrospective completion; it will not be overwritten."
       : "";
     $("#targetConfirmRetrospective").disabled =
-      !!target.completed || yesterdayISO < `${todayISO().slice(0, 7)}-01`;
+      !!target.completed ||
+      (!retrospectiveExistingEntry &&
+        yesterdayISO < `${todayISO().slice(0, 7)}-01`);
     $("#targetRetrospectiveForm")
       .querySelectorAll('input[name="activity"], #targetRetrospectiveDate, #targetRetrospectiveDuplicateConfirm input')
       .forEach((input) => {
-        input.disabled = !!target.completed;
+        input.disabled = !!target.completed || !!retrospectiveExistingEntry;
       });
     if (yesterdayISO < `${todayISO().slice(0, 7)}-01`)
       $("#targetRetrospectiveStatus").textContent =
         "There is no earlier date available in this month yet.";
+    updateRetrospectiveSubmit();
     $("#targetRetrospectiveDialog").showModal();
   }
 
@@ -523,6 +552,45 @@
     event.preventDefault();
     if (retrospectiveBusy) return;
     const target = window.DSA_TARGET_STORAGE.getById(retrospectiveTargetId);
+    if (retrospectiveExistingEntry) {
+      if (!target || target.completed) {
+        $("#targetRetrospectiveStatus").textContent =
+          "This target already has a completion. Undo it before linking an earlier practice.";
+        return;
+      }
+      const currentMatch =
+        DSA_TARGET_DAILY_LOG.findProblemInCurrentMonth(target);
+      if (
+        !currentMatch ||
+        currentMatch.entryId !== retrospectiveExistingEntry.entryId
+      ) {
+        $("#targetRetrospectiveStatus").textContent =
+          "The matching Daily Log entry is no longer available. Close this dialog and try again.";
+        return;
+      }
+      const linkedAt = new Date().toISOString();
+      if (
+        !window.DSA_TARGET_STORAGE.update(target.id, {
+          completed: true,
+          logEntryId: currentMatch.entryId,
+          linkedExistingEntry: true,
+          activity: currentMatch.activity,
+          completionType: "retrospective",
+          actualPracticeDate: currentMatch.practiceDate,
+          retrospectiveLoggedAt: linkedAt,
+        })
+      ) {
+        $("#targetRetrospectiveStatus").textContent =
+          "The existing entry could not be linked because browser storage is unavailable.";
+        return;
+      }
+      closeRetrospective();
+      render();
+      showToast(
+        `${target.title} linked to its existing ${currentMatch.activity} entry from ${formatDate(currentMatch.practiceDate)}. No extra question was counted.`,
+      );
+      return;
+    }
     const practiceDate = $("#targetRetrospectiveDate").value;
     const activity = new FormData($("#targetRetrospectiveForm")).get("activity");
     const dateValid =
@@ -575,6 +643,7 @@
       if (!window.DSA_TARGET_STORAGE.update(target.id, {
         completed: true,
         logEntryId: result.id,
+        linkedExistingEntry: false,
         activity,
         completionType: "retrospective",
         actualPracticeDate: result.actualPracticeDate || practiceDate,
@@ -644,24 +713,30 @@
     if (!target?.completed || !target.logEntryId) return;
     undoTargetId = id;
     $("#targetUndoName").textContent = target.title;
+    $("#targetUndoNote").textContent = target.linkedExistingEntry
+      ? "This target is linked to an existing Daily Log entry. Undo will unlink the target and keep that activity in your log and charts."
+      : "This removes the linked Daily Log entry and returns the target to pending.";
     $("#targetUndoDialog").showModal();
   }
 
   function confirmUndo() {
     const target = window.DSA_TARGET_STORAGE.getById(undoTargetId);
     if (!target?.completed || !target.logEntryId) return;
-    const result = DSA_TARGET_DAILY_LOG.remove(
-      target.id,
-      target.logEntryId,
-      target.legacyIds,
-    );
-    if (!result.ok) {
-      showToast(result.error || "The linked Daily Log entry could not be removed.", true);
-      return;
+    if (!target.linkedExistingEntry) {
+      const result = DSA_TARGET_DAILY_LOG.remove(
+        target.id,
+        target.logEntryId,
+        target.legacyIds,
+      );
+      if (!result.ok) {
+        showToast(result.error || "The linked Daily Log entry could not be removed.", true);
+        return;
+      }
     }
     if (!window.DSA_TARGET_STORAGE.update(target.id, {
       completed: false,
       logEntryId: "",
+      linkedExistingEntry: false,
       activity: "New",
       completionType: "",
       actualPracticeDate: "",
@@ -675,7 +750,11 @@
     $("#targetUndoDialog").close();
     undoTargetId = "";
     render();
-    showToast("Completion undone. The Daily Log entry was removed.");
+    showToast(
+      target.linkedExistingEntry
+        ? "Target unlinked. The existing Daily Log entry remains unchanged."
+        : "Completion undone. The Daily Log entry was removed.",
+    );
   }
 
   function init() {
@@ -778,6 +857,7 @@
       if (!retrospectiveBusy) {
         retrospectiveTargetId = "";
         retrospectiveDuplicate = null;
+        retrospectiveExistingEntry = null;
       }
     });
     $("#targetLinkForm").addEventListener("submit", saveLink);

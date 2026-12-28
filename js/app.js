@@ -1722,13 +1722,16 @@
           const platform = String(problem.platform || entry.w || "")
               .trim()
               .toLowerCase(),
+            problemUrl = canonicalProblemUrl(problem.url || problem.input),
+            problemTitle = String(problem.title || problem.input || "")
+              .trim()
+              .toLowerCase(),
             samePlatform = !targetPlatform || !platform || platform === targetPlatform,
             sameProblem = targetUrl
-              ? canonicalProblemUrl(problem.url || problem.input) === targetUrl
-              : !problem.url &&
-                String(problem.title || problem.input || "")
-                  .trim()
-                  .toLowerCase() === targetTitle;
+              ? problemUrl
+                ? problemUrl === targetUrl
+                : problemTitle === targetTitle
+              : problemTitle === targetTitle;
           if (samePlatform && sameProblem)
             return {
               entryId: entry.id,
@@ -1741,6 +1744,49 @@
                   : "normal"),
               activity: problem.activity || "",
               practiceDate: entry.d,
+              title: problem.title || problem.input || target.title,
+              platform: problem.platform || entry.w || target.platform,
+            };
+        }
+      }
+      return null;
+    },
+    findProblemInCurrentMonth(target) {
+      if (!target || !validISODate(todayISO())) return null;
+      const month = todayISO().slice(0, 7),
+        targetUrl = canonicalProblemUrl(target.url),
+        targetPlatform = String(target.platform || "").trim().toLowerCase(),
+        targetTitle = String(target.title || "").trim().toLowerCase();
+      for (const entry of entries) {
+        if (entry.d.slice(0, 7) !== month || entry.d >= todayISO()) continue;
+        for (const problem of entry.problems) {
+          const platform = String(problem.platform || entry.w || "")
+              .trim()
+              .toLowerCase(),
+            problemUrl = canonicalProblemUrl(problem.url || problem.input),
+            problemTitle = String(problem.title || problem.input || "")
+              .trim()
+              .toLowerCase(),
+            samePlatform = !targetPlatform || !platform || platform === targetPlatform,
+            sameProblem = targetUrl
+              ? problemUrl
+                ? problemUrl === targetUrl
+                : problemTitle === targetTitle
+              : problemTitle === targetTitle;
+          if (samePlatform && sameProblem)
+            return {
+              entryId: entry.id,
+              source: entry.src,
+              targetId: problem.targetId || "",
+              completionType:
+                problem.completionType ||
+                (entry.completionType === "retrospective"
+                  ? "retrospective"
+                  : "normal"),
+              activity: problem.activity === "Revised" ? "Revised" : "New",
+              practiceDate: entry.d,
+              title: problem.title || problem.input || target.title,
+              platform: problem.platform || entry.w || target.platform,
             };
         }
       }

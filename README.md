@@ -14,6 +14,7 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Target synchronization: Target IDs are stored on their generated Daily Log entries. Deleting the linked entry returns the target to pending; an explicit undo removes both together.
 - Quick target notes: Each target has a 150-character note saved independently under its stable target ID.
 - Retrospective practice: “Did Earlier This Month” can create a Daily Log entry for an earlier date in the current month. The entry remains visible and contributes to streak activity, but is excluded from problem-solving totals and Overview Graph counts.
+- Existing practice matching: Before asking for a date or New/Revised, “Did Earlier This Month” checks this month’s Daily Log for the same platform and problem URL (or exact title when no URL is recorded). If found, it links the existing entry using its recorded date and practice type without creating another entry or chart count.
 - YouTube Video Metadata: Paste a YouTube or youtu.be URL to fetch its available title, channel, and thumbnail. The existing Gemini key can suggest a topic from those fields; each video is saved separately.
 - Problem Tracking: Add multiple problems to a day; choose New or Revised for each problem using a keyboard-accessible segmented control. New problem entries default to Revised.
 - Problem Links: Review identified problem details and safely open saved HTTP(S) links from the daily log.
