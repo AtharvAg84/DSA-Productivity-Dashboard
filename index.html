@@ -12,12 +12,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700&display=swap">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/targets.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="nav"><div class="wrap navbar">
   <div class="brand"><span class="logo" aria-hidden="true"></span><strong>DSA Journey</strong></div>
-  <nav aria-label="Views" class="tabs"><a href="#overview" id="tOverview">Overview</a><a href="#log" id="tLog">Daily log</a><a href="#settings" id="tSettings">Settings</a></nav>
+  <nav aria-label="Views" class="tabs"><a href="#overview" id="tOverview">Dashboard</a><a href="#log" id="tLog">Daily log</a><a href="#targets" id="tTargets">Targets</a><a href="#settings" id="tSettings">Settings</a></nav>
   <div class="actions"><button type="button" class="btn ghost" id="exportBtn">Export to Excel</button><button type="button" class="btn primary" id="addBtn">+ Log a day</button></div>
 </div></header>
 <main class="wrap" id="main">
@@ -70,6 +71,39 @@
       <div class="pager"><span id="pageInfo"></span><div><button type="button" class="btn" id="prev">Previous</button><button type="button" class="btn" id="next">Next</button></div></div>
     </section>
   </div>
+  <div id="vTargets" hidden>
+    <section class="targets-page" aria-labelledby="targetPageTitle">
+      <header class="targets-header">
+        <div>
+          <p class="target-eyebrow">Daily plan</p>
+          <h1 id="targetPageTitle">Today's Targets</h1>
+          <p class="target-date-label"><span id="targetDateLabel"></span><span id="targetDateContext" class="target-day-context"></span></p>
+        </div>
+        <div class="target-day-progress">
+          <strong id="targetCompletionText">0 of 0 completed</strong>
+          <span id="targetPendingCount">0 pending</span>
+          <div class="target-progress-track"><i id="targetProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="0% complete"></i></div>
+        </div>
+      </header>
+      <section class="target-plan-summary" id="targetPlanSummary" aria-label="Overall plan progress"></section>
+      <section class="card target-day-panel" aria-label="Choose target date">
+        <div class="target-date-controls">
+          <div class="target-date-arrows">
+            <button type="button" class="btn" id="targetPrevious" aria-label="Previous day">←</button>
+            <button type="button" class="btn" id="targetToday">Today</button>
+            <button type="button" class="btn" id="targetUnscheduled" aria-pressed="false">Unscheduled</button>
+            <button type="button" class="btn" id="targetNext" aria-label="Next day">→</button>
+          </div>
+          <label class="target-date-picker">Select date<input type="date" id="targetDate"></label>
+          <label class="target-filter-picker">Show<select id="targetFilter"><option value="all">All targets</option><option value="pending">Pending</option><option value="completed">Completed</option></select></label>
+        </div>
+      </section>
+      <section class="target-list-panel" aria-label="Questions assigned for selected date">
+        <ul class="target-list" id="targetList"></ul>
+      </section>
+      <p class="target-source-note" id="targetSourceNote">Supplied problem links and source metadata are preserved. Targets without a fixed date are available in the Unscheduled view.</p>
+    </section>
+  </div>
   <div id="vSettings" hidden>
     <section class="card settingsPage" aria-labelledby="hSettings">
       <h2 id="hSettings">Settings</h2>
@@ -120,11 +154,61 @@
     <div class="foot"><p class="err" id="fErr" role="alert"></p><button type="submit" class="btn" data-again="1" id="saveAgain">Save and add another</button><button type="submit" class="btn primary">Save entry</button></div>
   </form>
 </dialog>
+<dialog id="targetCompletionDialog" class="target-dialog" aria-labelledby="targetCompletionTitle">
+  <form id="targetCompletionForm">
+    <div class="target-dialog-head"><div><h2 id="targetCompletionTitle">How did you practise this question?</h2><p id="targetCompletionName"></p></div><button type="button" class="x target-dialog-close" id="targetCompletionCancel" aria-label="Close">×</button></div>
+    <div class="target-practice-options" role="radiogroup" aria-label="Practice type">
+      <label class="target-practice-option"><input type="radio" name="activity" value="New"><span><strong>New</strong><small>First time solving this question</small></span></label>
+      <label class="target-practice-option"><input type="radio" name="activity" value="Revised"><span><strong>Revised</strong><small>Revisiting a question you have solved</small></span></label>
+    </div>
+    <p id="targetCompletionStatus" class="target-dialog-status" role="status" aria-live="polite"></p>
+    <div class="target-dialog-actions"><button type="button" class="btn" id="targetCompletionCancelBottom">Cancel</button><button type="submit" class="btn primary" id="targetConfirmComplete" disabled>Confirm and add to Daily Log</button></div>
+  </form>
+</dialog>
+<dialog id="targetNotesDialog" class="target-dialog target-compact-dialog" aria-labelledby="targetNotesTitle">
+  <form id="targetNotesForm">
+    <div class="target-dialog-head"><div><h2 id="targetNotesTitle">Quick note</h2><p id="targetNotesName"></p></div><button type="button" class="x target-dialog-close" id="targetNotesCancel" aria-label="Close">×</button></div>
+    <div class="target-notes-field"><label for="targetNotesValue">Note <span>Optional · 150 characters max</span></label><textarea id="targetNotesValue" maxlength="150" rows="3" placeholder="A short reminder for this question"></textarea><div class="target-notes-footer"><small id="targetNotesCount" aria-live="polite">0/150</small><p id="targetNotesError" role="alert"></p></div></div>
+    <div class="target-dialog-actions"><button type="button" class="btn" id="targetNotesCancelBottom">Cancel</button><button type="submit" class="btn primary">Save note</button></div>
+  </form>
+</dialog>
+<dialog id="targetRetrospectiveDialog" class="target-dialog" aria-labelledby="targetRetrospectiveTitle">
+  <form id="targetRetrospectiveForm">
+    <div class="target-dialog-head"><div><h2 id="targetRetrospectiveTitle">Did Earlier This Month</h2><p id="targetRetrospectiveName"></p></div><button type="button" class="x target-dialog-close" id="targetRetrospectiveCancel" aria-label="Close">×</button></div>
+    <div class="target-retrospective-fields">
+      <label for="targetRetrospectiveDate">Actual practice date<input id="targetRetrospectiveDate" type="date" required></label>
+      <p class="target-retrospective-hint">Choose the date you actually practised this question. Only earlier dates in the current calendar month are allowed.</p>
+    </div>
+    <div class="target-practice-options" role="radiogroup" aria-label="Practice type">
+      <label class="target-practice-option"><input type="radio" name="activity" value="New"><span><strong>New</strong><small>First time solving this question</small></span></label>
+      <label class="target-practice-option"><input type="radio" name="activity" value="Revised"><span><strong>Revised</strong><small>Revisiting a question you have solved</small></span></label>
+    </div>
+    <p id="targetRetrospectiveDuplicate" class="target-retrospective-warning" role="alert"></p>
+    <label id="targetRetrospectiveDuplicateConfirm" class="target-duplicate-confirm" hidden><input type="checkbox"><span>Create a separate entry anyway. I have reviewed the existing Daily Log entry.</span></label>
+    <p id="targetRetrospectiveStatus" class="target-dialog-status" role="status" aria-live="polite"></p>
+    <div class="target-dialog-actions"><button type="button" class="btn" id="targetRetrospectiveCancelBottom">Cancel</button><button type="submit" class="btn primary" id="targetConfirmRetrospective" disabled>Confirm earlier practice</button></div>
+  </form>
+</dialog>
+<dialog id="targetLinkDialog" class="target-dialog" aria-labelledby="targetLinkTitle">
+  <form id="targetLinkForm">
+    <div class="target-dialog-head"><div><h2 id="targetLinkTitle">Add the original problem link</h2><p id="targetLinkName"></p></div><button type="button" class="x target-dialog-close" id="targetLinkCancel" aria-label="Close">×</button></div>
+    <div class="target-link-field"><label for="targetLinkValue">Problem URL</label><input id="targetLinkValue" type="url" required maxlength="500" placeholder="https://…"><p id="targetLinkError" class="target-link-error" role="alert"></p></div>
+    <div class="target-dialog-actions"><button type="button" class="btn" id="targetLinkCancelBottom">Cancel</button><button type="submit" class="btn primary">Save link</button></div>
+  </form>
+</dialog>
+<dialog id="targetUndoDialog" class="target-dialog" aria-labelledby="targetUndoTitle">
+  <div class="target-dialog-head"><div><h2 id="targetUndoTitle">Undo this completion?</h2><p id="targetUndoName"></p><p class="target-undo-note">This removes the linked Daily Log entry and returns the target to pending.</p></div><button type="button" class="x target-dialog-close" id="targetUndoCancel" aria-label="Close">×</button></div>
+  <div class="target-dialog-actions"><button type="button" class="btn" id="targetUndoCancelBottom">Keep completed</button><button type="button" class="btn dl" id="targetUndoConfirm">Undo completion</button></div>
+</dialog>
 <dialog id="cel" class="cel" aria-labelledby="celT"><div class="cf" id="cf" aria-hidden="true"></div><div class="celbox"><div class="medal" id="celN"></div><h2 id="celT"></h2><p id="celP"></p><button type="button" class="btn primary lg" id="celX">Keep going</button></div></dialog>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="data/data.js" defer></script>
+<script src="data/targets.js" defer></script>
+<script src="js/target-storage.js" defer></script>
+<script src="js/target-daily-log.js" defer></script>
+<script src="js/targets.js" defer></script>
 <script src="js/app.js" defer></script>
 </body>
 </html>

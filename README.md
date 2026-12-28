@@ -10,6 +10,10 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Activity Heatmap: GitHub-style contribution calendar with monthly separation and dynamic years.
 - Streak Tracker: Current streak, longest streak, weekly activity, milestones, and celebrations.
 - Daily Logger: Record video learning and problem-solving together.
+- Target Planner: Browse the dated LeetCode, Codeforces, and CodeChef plans; complete a target as New or Revised to create its Daily Log entry automatically.
+- Target synchronization: Target IDs are stored on their generated Daily Log entries. Deleting the linked entry returns the target to pending; an explicit undo removes both together.
+- Quick target notes: Each target has a 150-character note saved independently under its stable target ID.
+- Retrospective practice: “Did Earlier This Month” can create a Daily Log entry for an earlier date in the current month. The entry remains visible and contributes to streak activity, but is excluded from problem-solving totals and Overview Graph counts.
 - YouTube Video Metadata: Paste a YouTube or youtu.be URL to fetch its available title, channel, and thumbnail. The existing Gemini key can suggest a topic from those fields; each video is saved separately.
 - Problem Tracking: Add multiple problems to a day; choose New or Revised for each problem using a keyboard-accessible segmented control. New problem entries default to Revised.
 - Problem Links: Review identified problem details and safely open saved HTTP(S) links from the daily log.
@@ -49,11 +53,16 @@ The site is static HTML, CSS, and JavaScript. It does not need a build step or a
 dsa-life-tracker/
 ├── index.html
 ├── css/
-│   └── styles.css
+│   ├── styles.css
+│   └── targets.css
 ├── js/
-│   └── app.js
+│   ├── app.js
+│   ├── targets.js
+│   ├── target-storage.js
+│   └── target-daily-log.js
 ├── data/
-│   └── data.js
+│   ├── data.js
+│   └── targets.js
 ├── tools/
 │   └── build_data.py
 └── README.md
@@ -104,6 +113,8 @@ https://YOUR_USERNAME.github.io/dsa-life-tracker/
 - Historical records are bundled in `data/data.js`.
 - Newly created and modified records, including individual video metadata, are stored in browser `localStorage`.
 - The existing `dsa.tracker.entries.v1` and settings keys are retained; bundled records are not rewritten when entries are added or edited.
+- Target completion and user-added problem links are stored separately under `dsa.tracker.targets.v1`; repeated imports update the plan without resetting saved progress.
+- The supplied `chat.txt` and `chat_with-links.txt` provide 445 question appearances (287 LeetCode, 120 Codeforces, and 38 CodeChef), consolidated into 340 targets by platform and canonical problem URL while retaining their source references. Problem URLs are preserved from the linked transcript. The 80-question comeback progression has no fixed calendar dates, so targets without any dated assignment are available in the Unscheduled view. Individual topic tags and LeetCode difficulty values were not supplied. The earlier 106-question LeetCode sheet is not included; its 101-question carry-forward is present in the dated mixed schedule.
 - Excel export includes historical and browser-created records.
 - Browser-created data belongs to that browser profile on that device and is not automatically synchronised across devices or browsers. Clearing site data or changing devices can remove access to it.
 - Export backups regularly to avoid losing locally stored changes.
