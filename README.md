@@ -13,8 +13,8 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Target Planner: Browse the dated LeetCode, Codeforces, and CodeChef plans; complete a target as New or Revised to create its Daily Log entry automatically.
 - Target synchronization: Target IDs are stored on their generated Daily Log entries. Deleting the linked entry returns the target to pending; an explicit undo removes both together.
 - Quick target notes: Each target has a 150-character note saved independently under its stable target ID.
-- Retrospective practice: “Did Earlier This Month” can create a Daily Log entry for an earlier date in the current month. The entry remains visible and contributes to streak activity, but is excluded from problem-solving totals and Overview Graph counts.
-- Existing practice matching: Before asking for a date or New/Revised, “Did Earlier This Month” checks this month’s Daily Log for the same platform and problem URL (or exact title when no URL is recorded). If found, it links the existing entry using its recorded date and practice type without creating another entry or chart count.
+- Earlier-this-month targets: “Did Earlier This Month” links a matching current-month Daily Log problem using its recorded date and practice type. If there is no match, it marks the target done only; it does not ask for a date or practice type and does not create a Daily Log entry.
+- December 2026 records from the supplied workbook are merged into browser storage on first load. The import is idempotent and preserves the per-problem metadata and links provided in the workbook without duplicating matching local records.
 - YouTube Video Metadata: Paste a YouTube or youtu.be URL to fetch its available title, channel, and thumbnail. The existing Gemini key can suggest a topic from those fields; each video is saved separately.
 - Problem Tracking: Add multiple problems to a day; choose New or Revised for each problem using a keyboard-accessible segmented control. New problem entries default to Revised.
 - Problem Links: Review identified problem details and safely open saved HTTP(S) links from the daily log.
@@ -63,6 +63,7 @@ dsa-life-tracker/
 │   └── target-daily-log.js
 ├── data/
 │   ├── data.js
+│   ├── december-2026.js
 │   └── targets.js
 ├── tools/
 │   └── build_data.py
@@ -112,6 +113,7 @@ https://YOUR_USERNAME.github.io/dsa-life-tracker/
 ## Data & Backup
 
 - Historical records are bundled in `data/data.js`.
+- The December 2026 workbook records are imported once into browser storage from `data/december-2026.js`; existing identical local rows are matched by their exported data to avoid duplicate counts.
 - Newly created and modified records, including individual video metadata, are stored in browser `localStorage`.
 - The existing `dsa.tracker.entries.v1` and settings keys are retained; bundled records are not rewritten when entries are added or edited.
 - Target completion and user-added problem links are stored separately under `dsa.tracker.targets.v1`; repeated imports update the plan without resetting saved progress.

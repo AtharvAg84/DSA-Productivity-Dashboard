@@ -426,6 +426,106 @@
     );
   }
 
+  const importProblemFields = [
+    "input",
+    "title",
+    "platform",
+    "number",
+    "url",
+    "primaryTopic",
+    "secondaryTopics",
+    "difficulty",
+    "notes",
+    "contest",
+    "uncertain",
+    "reason",
+    "activity",
+    "completionType",
+    "targetId",
+  ];
+  const importVideoFields = [
+    "url",
+    "title",
+    "channel",
+    "duration",
+    "thumbnail",
+    "description",
+    "topic",
+  ];
+  function importRecordKey(entry) {
+    const scalar = (value) => (value == null ? "" : String(value));
+    const number = (value) =>
+    value == null || value === "" ? null : Number(value);
+    const problems = Array.isArray(entry.problems)
+    ? entry.problems.map((problem) =>
+        importProblemFields.map((field) => {
+          const value = problem[field];
+          return Array.isArray(value)
+            ? value.map(scalar)
+            : field === "contest" || field === "uncertain"
+              ? value === true
+              : scalar(value);
+        }),
+      )
+    : [];
+    const videos = Array.isArray(entry.videos)
+    ? entry.videos.map((video) =>
+        importVideoFields.map((field) => scalar(video[field])),
+      )
+    : [];
+    return JSON.stringify([
+    scalar(entry.d),
+    entry.ph === "L" || entry.ph === "Learning" ? "L" : "C",
+    number(entry.n) || 0,
+    number(entry.r) || 0,
+    number(entry.t),
+    ...["v", "w", "co", "tp", "rv", "ty", "ok", "tc", "nt"].map((field) =>
+      scalar(entry[field]),
+    ),
+    scalar(entry.completionType || "normal"),
+    scalar(entry.actualPracticeDate),
+    scalar(entry.retrospectiveLoggedAt),
+    scalar(entry.originalTargetId || entry.targetId),
+    problems,
+    videos,
+    ]);
+  }
+  function mergeProvidedHistory() {
+    const provided = window.DSA_DECEMBER_IMPORT;
+    if (!Array.isArray(provided) || !provided.length)
+    return { added: 0, error: "" };
+
+    const existingCounts = new Map();
+    for (const entry of user.filter((item) => !item.del)) {
+    const key = importRecordKey(entry);
+    existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
+    }
+    const previousUser = user;
+    const merged = [...user];
+    let added = 0;
+    for (const entry of provided) {
+    const key = importRecordKey(entry);
+    const count = existingCounts.get(key) || 0;
+    if (count) {
+      existingCounts.set(key, count - 1);
+      continue;
+    }
+    merged.push({ ...entry, id: newId(), ts: Date.now() });
+    added++;
+    }
+    if (!added) return { added: 0, error: "" };
+
+    user = merged;
+    if (!save()) {
+    user = previousUser;
+    return {
+      added: 0,
+      error: "December records could not be saved to this browser's Daily Log.",
+    };
+    }
+    return { added, error: "" };
+  }
+
   function build() {
     const gone = new Set(user.filter((u) => u.ov).map((u) => u.ov));
     entries = (window.DSA_DATA || [])
@@ -3355,6 +3455,7 @@
     window.scrollTo(0, 0);
   }
   function init() {
+    const historyImport = mergeProvidedHistory();
     window.DSA_JOURNEY_LOG = targetLogApi;
     build();
     year = new Date().getFullYear();
@@ -3772,6 +3873,15 @@
     window.addEventListener("hashchange", route);
     route();
     renderAll();
+    if (historyImport.error) toast(historyImport.error, true);
+    else if (historyImport.added)
+      toast(
+        `Imported ${plural(
+          historyImport.added,
+          "December Daily Log entry",
+          "December Daily Log entries",
+        )}.`,
+      );
     checkReminder();
   }
   document.readyState === "loading"

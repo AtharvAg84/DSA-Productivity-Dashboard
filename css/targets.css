@@ -98,6 +98,8 @@ a.target-title:hover{color:var(--accent);text-decoration:underline;text-underlin
 .target-retrospective-hint{margin:0;line-height:1.45}
 .target-retrospective-existing{margin:16px 20px 4px;padding:12px 14px;border:1px solid #c9d8cd;border-radius:10px;background:#f1f7f2;color:#294f3b;font-size:.84rem;line-height:1.5}
 .target-retrospective-existing[hidden]{display:none}
+.target-retrospective-no-match{margin:16px 20px 4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#f8faf8;color:var(--muted);font-size:.84rem;line-height:1.5}
+.target-retrospective-no-match[hidden]{display:none}
 .target-retrospective-warning{margin:0 20px;padding:10px 12px;border:1px solid #e6d3ad;border-radius:9px;background:#fff8e9;color:#80521c;font-size:.78rem}
 .target-duplicate-confirm{display:flex;align-items:flex-start;gap:8px;margin:12px 20px 0;padding:10px;border:1px solid #e6d3ad;border-radius:9px;background:#fffaf0;color:#624a20;font-size:.78rem;line-height:1.4}
 .target-duplicate-confirm input{flex:none;width:16px;height:16px;margin-top:1px;accent-color:#80521c}

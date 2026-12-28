@@ -126,7 +126,12 @@
         logEntryId: typeof item.logEntryId === "string" ? item.logEntryId : "",
         linkedExistingEntry: item.linkedExistingEntry === true,
         customUrl: typeof item.customUrl === "string" ? item.customUrl : "",
-        activity: item.activity === "Revised" ? "Revised" : "New",
+        activity:
+          item.activity === "Revised"
+            ? "Revised"
+            : item.activity === "New"
+              ? "New"
+              : "",
         completionType:
           item.completionType === "retrospective"
             ? "retrospective"

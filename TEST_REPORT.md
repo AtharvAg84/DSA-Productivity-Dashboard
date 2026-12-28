@@ -1,55 +1,42 @@
-# Target Planner and Retrospective Completion Test Report
+# Target Planner and December Import Test Report
 
 Test date: 2026-12-28
 
 ## Test environment
 
-- Isolated local origin: `http://127.0.0.1:8877`
-- Browser local storage was cleared before testing.
-- The shared application origin was not used.
-- Gemini API key was not configured, so the client-side fallback and manual-review behavior were tested rather than a live Gemini response.
+- Local app: `http://127.0.0.1:8878/#targets`
+- Browser storage was confined to this local test origin.
+- The browser run used isolated local-origin storage; the import count and saved record details were checked before and after reload.
+- No Gemini API key was configured; the existing no-key/manual-review path was tested, not a live Gemini response.
+- Browser-loaded application scripts executed during the flow tests, and `git diff --check` passed. A standalone Node.js syntax check could not run because Node.js is not installed in this environment.
 
-## Requirement coverage
+## Regression results
 
-| # | Requirement | Result | Evidence |
-|---|---|---|---|
-| 1 | Complete metadata creates a valid Daily Log entry | Pass | Normal target completion created a Daily Log entry with title, URL, platform, activity, date, and target ID. |
-| 2 | Missing metadata triggers Gemini where appropriate | Pass (fallback) | `prepareTargetEntry` calls the existing Gemini manager when an API key is configured; without a key it does not call Gemini and flags uncertain metadata for review. |
-| 3 | Gemini does not overwrite verified metadata | Pass (implementation) | Enrichment only fills an empty platform/topic/difficulty and never replaces the supplied title or URL. |
-| 4 | Unresolvable information is flagged for manual input | Pass | The entry was marked `uncertain`, with a reason; missing topic/difficulty is represented as Unknown rather than fabricated. |
-| 5 | Failed enrichment/logging does not falsely mark the target completed | Pass (implementation) | Target state is updated only after validation and successful Daily Log save. |
-| 6 | Repeated actions do not generate duplicate entries | Pass (implementation) | Normal completion reuses existing target-linked entries and retrospective completion requires explicit confirmation for an exact date/platform/URL match. |
-| 7 | Every target has a Notes action | Pass | Target cards rendered a compact Notes button. |
-| 8 | Notes cannot exceed 150 characters | Pass | Storage and save validation enforce 150 characters; the HTML textarea has `maxlength="150"`. |
-| 9 | Character counter works | Pass | The dialog rendered live counts such as `151/150` and the save path rejects over-limit programmatic values. |
-| 10 | Notes persist after refresh | Pass | A browser test note remained in `dsa.tracker.targets.v1` after the page reload. |
-| 11 | Editing a note updates the existing note | Pass | Notes update the stable target ID through one state record. |
-| 12 | Notes remain attached to the correct target | Pass | Browser state retained the note under the Contiguous Array target ID. |
-| 13 | Did Earlier This Month action is available | Pass | The compact retrospective action rendered on pending and completed target cards. |
-| 14 | Actual date is selectable within the current month | Pass | The dialog constrained date input to the current month and a maximum of yesterday. |
-| 15 | Retrospective entry uses the actual practice date | Pass | Browser test created the entry under `2026-12-27`, while the target was opened on `2026-12-28`. |
-| 16 | Retrospective activity contributes to streak calculations | Pass | The app's activity aggregator includes any retrospective entry as active-day activity. |
-| 17 | Retrospective completion marks the target | Pass | Target state became completed with `completionType: "retrospective"` after successful logging. |
-| 18 | Retrospective entry is excluded from the Overview Graph | Pass | Retrospective problems are normalized to no `n/r/p` totals and therefore do not contribute to overview charts or heatmap problem intensity. |
-| 19 | Retrospective entry is excluded from monthly solving totals | Pass | Browser test showed one normal problem, while the retrospective problem rendered separately and contributed 0 to problem counts. |
-| 20 | Retrospective entry is excluded from platform/topic totals | Pass | Platform/topic aggregation uses counted problems only and ignores retrospective-only entries. |
-| 21 | Retrospective entry remains visible in Daily Log history | Pass | Browser test rendered it on 27 December with a visible `Retrospective` label. |
-| 22 | Normal completions continue to contribute to Overview data | Pass | Normal target completion created `n: 1` and remains counted as a normal problem. |
-| 23 | Retrospective classification survives refresh and export | Pass | Refresh retained target and entry classification, actual date, logged-at timestamp, and original target ID; Excel export includes explicit classification columns. |
-| 24 | Duplicate retrospective entries are prevented | Pass (implementation) | Exact platform plus canonical URL/title matching returns an existing entry and requires explicit confirmation before a separate retrospective entry. |
+| Area | Result | Evidence |
+|---|---|---|
+| Normal completion and Daily Log integration | Pass (prior regression run) | A target with complete metadata created a Daily Log entry with its title, URL, platform, practice date/type, and target ID. Target completion followed successful log creation. |
+| Missing information and Gemini handling | Pass (implementation and fallback) | Target completion reuses the existing Gemini manager when configured. Without a key, uncertain metadata is flagged for review and no unverified topic or difficulty is fabricated. A live Gemini response was not tested. |
+| Failed logging and duplicate protection | Pass (prior regression run) | Completion state is saved only after successful entry creation; repeated target actions reuse the target-linked entry. |
+| Quick Notes | Pass (prior regression run) | Notes are capped at 150 characters in the UI and storage, show a live character count, persist after reload, update against the stable target ID, and remain independent of log completion. |
+| Existing current-month match | Pass (browser regression) | “Contiguous Array” matched the existing LeetCode entry by platform and canonical URL. The dialog showed December 18, 2026 and Revised, with no date or practice-type input. Confirm linked the target to that entry without increasing the 42-entry Daily Log. |
+| Existing-match undo and persistence | Pass (browser regression) | Undo returned the target to pending while leaving the existing Daily Log record byte-for-byte unchanged. Linking again and reloading retained the association and kept the log at 42 entries. |
+| No matching current-month entry | Pass (browser regression) | “Largest Rectangle in Histogram” showed only the no-match explanation and “Mark target done”; the dialog contained no date, select, or practice-type controls. Confirm marked the target retrospectively complete without creating a Daily Log entry. |
+| No-match persistence and undo | Pass (browser regression) | Reload preserved the target-only retrospective completion. Undo returned it to pending; the Daily Log remained at 42 entries throughout. |
+| Workbook import contents | Pass (browser regression) | The supplied workbook produced 42 Daily Log rows, containing 58 problem objects and 2 videos. One row retains its supplied retrospective classification. Three problem objects have no URL; those values remain blank rather than being guessed. |
+| Workbook metadata and URLs | Pass (browser regression) | All 58 problem objects matched their workbook-imported IDs, titles, platforms, and exact URLs in browser storage; no problem object was missing or altered. |
+| Import idempotency | Pass (browser regression) | Reloading reran initialization without changing the 42-row Daily Log count or the existing target-to-entry link. The import merges duplicate rows using normalized record contents and occurrence counts. |
+| Overview counts for retrospective records | Pass (prior regression run) | Retrospective problems remain visible in Daily Log history and streak activity but are excluded from problem-solving, platform, topic, and overview problem-count aggregations. Normal problems remain counted. |
+| Export classification | Pass (prior regression run) | Export includes retrospective classification, actual practice date, logging timestamp, and target association. |
 
-## Gemini limitation
+## Retrospective behavior clarification
 
-Gemini enrichment remains client-side, reusing `GeminiRequestManager`, the existing Settings API key, and the existing cache. This static app does not have a server-side backend or server-side secret.
+“Did Earlier This Month” now uses the existing Daily Log as the source of truth:
 
-## Follow-up: existing entry auto-detection
+- If a matching current-month problem exists, the user confirms linking it. The recorded date and New/Revised classification are displayed; neither is requested again.
+- If no match exists, the user can mark the target done only. No date or practice type is requested and no Daily Log entry, streak activity, or graph count is created.
+- A normal completion is not overwritten; it must be undone explicitly before an earlier-practice action can be applied.
 
-On 2026-12-28, a browser regression test seeded a matching LeetCode entry dated 2026-12-15 as Revised, then used “Did Earlier This Month”:
+## Import and privacy notes
 
-- The dialog detected the exact problem by platform and canonical URL.
-- It showed the recorded date and Revised classification without date or activity inputs.
-- Confirm linked the target to the existing Daily Log entry; the log still had one entry and no new chart count was created.
-- Undo unlinked the target while preserving the original Daily Log entry.
-- After reload, the target remained retrospectively complete with the existing entry ID and recorded activity date.
-- With no matching entry, the date and New/Revised controls remain visible and confirmation stays disabled until valid inputs are supplied.
-- Test browser storage was cleared afterward.
+- The import uses only the provided workbook data and preserves empty fields rather than synthesizing missing problem information.
+- Imported workbook data and browser-created Daily Log entries remain in browser storage. The test browser used the isolated local origin, not the user's production origin.

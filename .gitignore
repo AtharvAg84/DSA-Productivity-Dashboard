@@ -1,3 +1,5 @@
 # Supplied conversation transcripts are source material, not app/runtime files.
 /chat.txt
 /chat_with-links.txt
+/DSA_Tracker_2026-12-28.xlsx
+/.env

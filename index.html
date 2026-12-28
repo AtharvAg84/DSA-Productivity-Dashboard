@@ -176,16 +176,7 @@
   <form id="targetRetrospectiveForm">
     <div class="target-dialog-head"><div><h2 id="targetRetrospectiveTitle">Did Earlier This Month</h2><p id="targetRetrospectiveName"></p></div><button type="button" class="x target-dialog-close" id="targetRetrospectiveCancel" aria-label="Close">×</button></div>
     <div id="targetRetrospectiveExisting" class="target-retrospective-existing" hidden></div>
-    <div id="targetRetrospectiveDateFields" class="target-retrospective-fields">
-      <label for="targetRetrospectiveDate">Actual practice date<input id="targetRetrospectiveDate" type="date" required></label>
-      <p class="target-retrospective-hint">Choose the date you actually practised this question. Only earlier dates in the current calendar month are allowed.</p>
-    </div>
-    <div id="targetRetrospectiveActivityFields" class="target-practice-options" role="radiogroup" aria-label="Practice type">
-      <label class="target-practice-option"><input type="radio" name="activity" value="New"><span><strong>New</strong><small>First time solving this question</small></span></label>
-      <label class="target-practice-option"><input type="radio" name="activity" value="Revised"><span><strong>Revised</strong><small>Revisiting a question you have solved</small></span></label>
-    </div>
-    <p id="targetRetrospectiveDuplicate" class="target-retrospective-warning" role="alert"></p>
-    <label id="targetRetrospectiveDuplicateConfirm" class="target-duplicate-confirm" hidden><input type="checkbox"><span>Create a separate entry anyway. I have reviewed the existing Daily Log entry.</span></label>
+    <div id="targetRetrospectiveNoMatch" class="target-retrospective-no-match" hidden>No matching Daily Log entry was found. This will mark the target done only; it will not ask for a date or practice type, or add another log record.</div>
     <p id="targetRetrospectiveStatus" class="target-dialog-status" role="status" aria-live="polite"></p>
     <div class="target-dialog-actions"><button type="button" class="btn" id="targetRetrospectiveCancelBottom">Cancel</button><button type="submit" class="btn primary" id="targetConfirmRetrospective" disabled>Confirm earlier practice</button></div>
   </form>
@@ -206,6 +197,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
 <script src="data/data.js" defer></script>
+<script src="data/december-2026.js" defer></script>
 <script src="data/targets.js" defer></script>
 <script src="js/target-storage.js" defer></script>
 <script src="js/target-daily-log.js" defer></script>
