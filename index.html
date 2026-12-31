@@ -111,8 +111,8 @@
       <section class="integration cloudSyncPanel" aria-labelledby="hCloudSync">
         <h3 id="hCloudData">Supabase workbook data</h3>
         <p id="cloudDataStatus" class="hint" role="status" aria-live="polite">Loading the imported workbook. LocalStorage remains available.</p>
-        <p class="hint">The 436-row workbook is read from Supabase when this page loads. New entries and edits stay in this browser; no cloud sync or conflict resolution runs.</p>
-        <p class="hint securityNote">This page uses a public publishable/anon key and only reads the workbook table. Existing database policies may still permit anonymous writes through direct API requests. Never put a service-role key here.</p>
+        <p class="hint">The 436-row workbook loads from Supabase. Newly created Daily Log entries upload when online; pending new entries retry after reconnecting. Edits and deletions stay in this browser.</p>
+        <p class="hint securityNote">This page uses a public publishable/anon key. The app inserts only new Daily Log entries; existing database policies may permit anonymous users to change or delete other rows through direct API requests. Never put a service-role key here.</p>
       </section>
       <section class="integration" aria-labelledby="hGemini">
         <h3 id="hGemini">Gemini</h3>
@@ -124,7 +124,7 @@
     </section>
   </div>
 </main>
-<footer>Workbook history loads from Supabase. New entries and edits are saved in this browser; export regularly to keep a backup.</footer>
+<footer>Workbook history loads from Supabase. New Daily Log entries are saved here and uploaded to Supabase; edits and deletions remain local. Export regularly to keep a backup.</footer>
 
 <dialog id="dlg" aria-labelledby="dlgT">
   <form id="form" novalidate>

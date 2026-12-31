@@ -56,7 +56,7 @@ Test date: 2026-12-31
 - Served the app on an isolated local origin. The browser loaded all app scripts without a page error and rendered the dashboard with the expected 331 historical rows, 42 December import rows, 340 targets, and 373 combined log entries.
 - Created a Daily Log record through the existing UI, verified its problem/activity and creation/update timestamps in LocalStorage, reloaded and confirmed it remained present, then removed the test-only row. The isolated browser returned to 373 entries.
 - Simulated an old LocalStorage profile with 42 December rows bearing per-browser random IDs. Startup normalized them to deterministic content/occurrence IDs without adding rows; the resulting import still contained 42 rows. A linked target entry ID was also remapped in the target state.
-- Verified the Supabase SDK loaded but the unconfigured placeholder key kept the cloud status in LocalStorage fallback mode.
+- In the earlier isolated smoke test, the unconfigured placeholder key kept the cloud status in LocalStorage fallback mode.
 - At the time of this earlier local-only test, Excel library availability was confirmed; no cloud-dependent export test or live database operation was performed.
 
 ### Live one-time workbook import — pass
@@ -72,13 +72,21 @@ Test date: 2026-12-31
 - Served the app locally and loaded the tagged workbook through the same Supabase JSONB filter used by the app. The header showed `Cloud workbook loaded · 436 rows`.
 - The app exposed exactly 436 Daily Log entries: 573 new problems, 865 revised problems (1,438 total), 147 embedded problem objects, and 4 videos. These values match the workbook's `All Entries` sheet.
 - Source labels matched: 331 `Excel import` rows and 105 `Added in app` rows. The app preserves those labels in Excel export.
-- Exported workbook verification returned 436 rows, all 25 columns, and the same two source-label counts. The Supabase record request method was `GET` only.
+- Exported workbook verification returned 436 rows, all 25 columns, and the same two source-label counts. During that read/export check, the workbook request path used `GET`.
 - Forced a Supabase request failure: the app fell back to the bundled 373 entries. Restoring the network-loaded page returned it to 436 cloud entries.
-- Workbook history is read-only from Supabase. New entries and edits remain in browser LocalStorage; the page performs no cloud writes, conflict resolution, or background sync.
+
+### New Daily Log entry upload and offline retry — pass
+
+- Created a uniquely identified Daily Log entry through the app UI. The browser queued then inserted it as `record_type=daily_entry` with `cloudSource=daily-log-new-v1`; a direct Supabase read returned the exact matching payload.
+- Reloaded the app and verified the entry was fetched from Supabase and appeared in the cloud-backed application data (436 workbook rows plus 1 new log entry).
+- Simulated offline mode and created another entry through the UI. It remained locally saved, appeared in `dsa.tracker.cloud-pending-new.v1`, and the status showed one entry queued.
+- Restored connectivity. The queue emptied automatically, a Supabase REST read returned the exact record with the expected marker, and the cloud status showed one new log entry.
+- Deleted only the two uniquely marked temporary test rows from Supabase and the isolated browser's LocalStorage. A final reload returned to 436 entries, with no pending uploads or test rows.
+- This verifies the regular Daily Log creation path and offline retry. Target-completion creation, edit/deletion non-upload behavior, conflict handling, and a separate physical browser were not independently exercised in this test.
 
 ### Scope and remaining checks
 
 - GitHub Pages deployment has not been run from this workspace; after deployment, verify the header reads `Cloud workbook loaded · 436 rows`.
-- The app falls back to bundled history if Supabase is unavailable or the tagged import is incomplete. Browser-created data remains local and is not shared across browsers.
-- Existing RLS policies still allow anonymous direct writes to the app tables, even though the current page only reads. This is documented in [`supabase/README.md`](./supabase/README.md).
+- The app falls back to bundled history if Supabase is unavailable or the tagged import is incomplete. New Daily Log entries upload when available; edits and deletions remain local.
+- Existing RLS policies allow anonymous direct writes to the app tables. The app code is limited to inserting newly created Daily Log entries; this is documented in [`supabase/README.md`](./supabase/README.md).
 - Node.js is unavailable in this environment, so `node --check` could not run. The modified scripts executed in the browser validation.

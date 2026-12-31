@@ -270,6 +270,10 @@
     window.dispatchEvent(
       new CustomEvent("dsa:local-data-changed", { detail: { kind } }),
     );
+  const notifyNewEntryCreated = (entry) =>
+    window.dispatchEvent(
+      new CustomEvent("dsa:new-entry-created", { detail: { entry } }),
+    );
   const save = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(user));
@@ -2274,6 +2278,7 @@
           error: "The Daily Log entry could not be saved in this browser.",
         };
       }
+      notifyNewEntryCreated(rec);
       build();
       year = +d.slice(0, 4);
       renderAll();
@@ -3443,6 +3448,7 @@
           ? "Entry updated."
           : "Entry saved.";
     const previousUser = user;
+    const isNewEntry = !F.id && !F.ov && !F.mergeRecords;
     user = [...user];
     if (F.mergeRecords) {
       const sourceUserIds = new Set(
@@ -3470,6 +3476,7 @@
       toast("Could not save this entry in the browser. Your saved data was left unchanged.", true);
       return;
     }
+    if (isNewEntry) notifyNewEntryCreated(rec);
     build();
     year = +d.slice(0, 4);
     page = 1;

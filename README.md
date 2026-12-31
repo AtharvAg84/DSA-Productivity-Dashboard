@@ -24,7 +24,7 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Revision Radar: Rebuild topic schedules from saved solved and revised metadata using a controlled, case-insensitive alias taxonomy. The latest valid practice date wins; known aliases and reliable problem patterns map to one canonical DSA category, while ambiguous labels are excluded from priorities and listed for review. Show up to eight unique overdue, due-today, or upcoming topics. Imported completion/test-case outcomes are used only when present; app-created entries without recorded performance receive a consistent 1-day follow-up. Successful revisions advance through 3, 7, 14, 30, then 45-day intervals. Editing or deleting entries recalculates the schedule from saved activity.
 - Daily Goals: Set and monitor daily problem-solving targets.
 - Excel Export: Download the complete activity dataset as an Excel workbook.
-- Cloud Workbook Data: Load the imported 436-row workbook from Supabase as read-only history. New entries and edits remain in browser LocalStorage.
+- Cloud Workbook Data: Load the imported 436-row workbook from Supabase. Newly created Daily Log entries upload to Supabase; edits and deletions remain in browser LocalStorage.
 - Contextual Time Tracking: Video time appears with video learning, is retained while switching form modes, and is only saved when video learning is selected.
 
 ## Streak Rules
@@ -121,12 +121,12 @@ https://YOUR_USERNAME.github.io/dsa-life-tracker/
 
 - Historical records are bundled in `data/data.js`.
 - The December 2026 workbook records are imported once into browser storage from `data/december-2026.js`; existing identical rows are matched by exported data. Stable content/occurrence IDs keep the same bundled imports consistent across browsers, and legacy target-to-entry links are remapped when older random import IDs are normalized.
-- Newly created and modified records, including individual video metadata, are stored in browser `localStorage`.
+- Newly created records are stored in browser `localStorage` and uploaded to Supabase when online. Failed uploads remain in a local pending queue and retry when connectivity returns. Edits and deletions stay in browser `localStorage`.
 - The existing `dsa.tracker.entries.v1` and settings keys are retained; bundled records are not rewritten when entries are added or edited.
 - Target completion and user-added problem links are stored separately under `dsa.tracker.targets.v1`; repeated imports update the plan without resetting saved progress.
 - The supplied `chat.txt` and `chat_with-links.txt` provide 445 question appearances (287 LeetCode, 120 Codeforces, and 38 CodeChef), consolidated into 340 targets by platform and canonical problem URL while retaining their source references. Problem URLs are preserved from the linked transcript. The 80-question comeback progression has no fixed calendar dates, so targets without any dated assignment are available in the Unscheduled view. Individual topic tags and LeetCode difficulty values were not supplied. The earlier 106-question LeetCode sheet is not included; its 101-question carry-forward is present in the dated mixed schedule.
 - Excel export includes historical and browser-created records.
-- The 436-entry workbook history is loaded read-only from Supabase. Browser-created data and edits remain local to each browser; they are not uploaded or synchronized. If Supabase is unavailable, the bundled 373-entry history remains available.
+- The 436-entry workbook history is loaded from Supabase. Only newly created Daily Log entries are uploaded; they appear in another browser after that browser reloads. Edits and deletions remain local. If Supabase is unavailable, the bundled 373-entry history remains available.
 - Export backups regularly to avoid losing locally stored changes.
 - The Python utility in `tools/build_data.py` is optional and only required when rebuilding the historical dataset from Excel files.
 - YouTube duration and description are not returned by the lightweight metadata service used here, so those fields remain empty unless entered manually. Fetching metadata sends the public video URL to noembed.com; Gemini topic suggestions use the existing key configured in Settings.
@@ -145,11 +145,11 @@ Configure the Gemini API key from **Settings → Integrations → Gemini**. GitH
 
 The app reads the 436 rows from `DSA_Tracker_2026-12-31.xlsx` from `public.dsa_app_records`, tagged with `importSource = workbook-2026-12-31`. Each source row has a stable ID, including repeated rows with identical contents. The one-time import preserved existing cloud rows: 400 workbook occurrences were already represented, and 36 missing repeated occurrences were appended; no existing rows were updated or deleted. A separate identical `daily_entry` copy of those 436 rows is also present in the cloud database and was left untouched; the app reads only the canonical tagged `historical_entry` set.
 
-The configured page reads this workbook on startup and uses it as the historical Daily Log. It does not write to Supabase, synchronize browser edits, or resolve conflicts. New entries and edits remain in LocalStorage. If the cloud request fails or returns an incomplete workbook, the app falls back to the bundled history.
+The configured page reads this workbook on startup and uses it as the historical Daily Log. It inserts only newly created Daily Log records as tagged `daily_entry` rows, using stable entry IDs and a LocalStorage retry queue for offline failures. It does not upload edits or deletions or resolve conflicts. If the cloud request fails or returns an incomplete workbook, the app falls back to bundled history.
 
 The existing schema and archive are already present in the configured Supabase project. The legacy `public.dsa_records` table was not changed; its archive count remains 373. No extra setup or upload is needed for this project. A different Supabase project would also need the tagged workbook records imported; applying the schema migration alone does not copy them. Never use a service-role key or database password in browser code.
 
-The publishable/anon key is public. Although this page only reads the workbook, the existing migration's RLS policy grants anonymous users read/insert/update/delete on `dsa_app_records`, `dsa_app_relations`, and `dsa_sync_conflicts`. Anyone can use the public key for those operations directly; the app's read-only behavior does not change those database permissions. See [`supabase/README.md`](./supabase/README.md) for the policy details.
+The publishable/anon key is public. The existing migration's RLS policy grants anonymous users read/insert/update/delete on `dsa_app_records`, `dsa_app_relations`, and `dsa_sync_conflicts`. The app itself inserts only new Daily Log entries, but anyone can use the public key for any operations allowed by those policies. See [`supabase/README.md`](./supabase/README.md) for the policy details.
 
 ### Data inventory
 
@@ -157,7 +157,8 @@ The app's only LocalStorage keys are:
 
 | Key | Stored data | Cloud behavior |
 |---|---|---|
-| `dsa.tracker.entries.v1` | Daily Log user rows, historical replacements/deletion markers, nested problems/videos, timestamps, and target links. | Browser-local only; the bundled history is replaced by the read-only Supabase workbook when available. |
+| `dsa.tracker.entries.v1` | Daily Log user rows, historical replacements/deletion markers, nested problems/videos, timestamps, and target links. | LocalStorage fallback; only newly created Daily Log entries are inserted in Supabase. |
+| `dsa.tracker.cloud-pending-new.v1` | New entries waiting for an online Supabase insert. | Retried when connectivity returns; cleared only after insert success or matching-row verification. |
 | `dsa.tracker.targets.v1` | Version 1 target state by stable target ID: completion, linked Daily Log ID, existing-entry-link flag, custom URL, New/Revised, normal/retrospective type, actual practice date, retrospective timestamp, note, and local update time. | Browser-local only. |
 | `dsa.tracker.settings.v1` | Reminder enabled/time, daily goal, and Gemini API key. | Browser-local only. |
 | `dsa.tracker.gemini.cache.v1` | Gemini classification and topic cache. | Remains browser-local. |
@@ -169,7 +170,7 @@ Daily records retain date, phase, new/revised counts, time, video summary, platf
 
 ### RLS and anonymous access warning
 
-There is no login or per-user identity. The migration grants `anon` read/insert/update/delete on `dsa_app_records`, `dsa_app_relations`, and `dsa_sync_conflicts`, and read-only access on `dsa_legacy_records`. It does not change `dsa_records` permissions. Although the current page only reads the workbook, **anyone with the public key can still use direct API requests to read, add, change, or delete records allowed by those policies**. RLS cannot distinguish your browsers from other visitors without an identity mechanism. Full table and policy details are in [`supabase/README.md`](./supabase/README.md).
+There is no login or per-user identity. The migration grants `anon` read/insert/update/delete on `dsa_app_records`, `dsa_app_relations`, and `dsa_sync_conflicts`, and read-only access on `dsa_legacy_records`. It does not change `dsa_records` permissions. The app code writes only new Daily Log entries, but **anyone with the public key can use direct API requests for any operations allowed by those policies**. RLS cannot distinguish your browsers from other visitors without an identity mechanism. Full table and policy details are in [`supabase/README.md`](./supabase/README.md).
 
 See [`TEST_REPORT.md`](./TEST_REPORT.md) for the live import and browser verification results.
 
