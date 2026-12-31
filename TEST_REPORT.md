@@ -84,6 +84,16 @@ Test date: 2026-12-31
 - Deleted only the two uniquely marked temporary test rows from Supabase and the isolated browser's LocalStorage. A final reload returned to 436 entries, with no pending uploads or test rows.
 - This verifies the regular Daily Log creation path and offline retry. Target-completion creation, edit/deletion non-upload behavior, conflict handling, and a separate physical browser were not independently exercised in this test.
 
+### Supabase cleanup audit — pass
+
+- Confirmed `public.dsa_records` still has 373 rows; its archived snapshot ranges from 2025-01-23 through 2026-12-27. The table was not modified and anon `SELECT` is denied.
+- Verified the app's 436 canonical workbook rows are in `dsa_app_records`, not `dsa_records`.
+- Verified the separate 436-row `daily_entry` workbook copy had the same IDs and payloads as the canonical `historical_entry` rows, then deleted only that exact duplicate set. The app still reloads all 436 canonical rows.
+- Post-cleanup counts: 1,636 `dsa_app_records`, 182 `dsa_app_relations`, 102 unresolved `dsa_sync_conflicts`, and 373 `dsa_legacy_records`. The remaining old sync rows and conflicts were not deleted because they may contain distinct data.
+- Inspected the one settings record and conflict payloads for Gemini/API-key fields and key-shaped values; none were found.
+- Removed the local workbook and transcript files from Git tracking while retaining their local copies; added ignore rules so they are not added again.
+- Added a non-destructive follow-up SQL migration to restrict anon permissions. It has not been applied because this workspace has no Supabase SQL/admin execution access.
+
 ### Scope and remaining checks
 
 - GitHub Pages deployment has not been run from this workspace; after deployment, verify the header reads `Cloud workbook loaded · 436 rows`.

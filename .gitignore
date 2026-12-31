@@ -2,4 +2,9 @@
 /chat.txt
 /chat_with-links.txt
 /DSA_Tracker_2026-12-28.xlsx
+/DSA_Tracker_2026-12-31.xlsx
 /.env
+
+# Local/generated files that are not needed by the GitHub Pages site.
+__pycache__/
+*.py[cod]

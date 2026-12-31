@@ -71,10 +71,13 @@ dsa-life-tracker/
 ├── supabase/
 │   ├── README.md
 │   └── migrations/
-│       └── 20261231_dsa_cloud_sync.sql
+│       ├── 20261231_dsa_cloud_sync.sql
+│       └── 20261231_restrict_anon_access.sql
 ├── tools/
 │   └── build_data.py
-└── README.md
+├── README.md
+├── TEST_REPORT.md
+└── .gitignore
 ```
 
 ## Getting Started
@@ -143,13 +146,13 @@ Configure the Gemini API key from **Settings → Integrations → Gemini**. GitH
 
 ## Supabase workbook data
 
-The app reads the 436 rows from `DSA_Tracker_2026-12-31.xlsx` from `public.dsa_app_records`, tagged with `importSource = workbook-2026-12-31`. Each source row has a stable ID, including repeated rows with identical contents. The one-time import preserved existing cloud rows: 400 workbook occurrences were already represented, and 36 missing repeated occurrences were appended; no existing rows were updated or deleted. A separate identical `daily_entry` copy of those 436 rows is also present in the cloud database and was left untouched; the app reads only the canonical tagged `historical_entry` set.
+The source workbook `DSA_Tracker_2026-12-31.xlsx` was imported as 436 rows in `public.dsa_app_records`, tagged with `importSource = workbook-2026-12-31`. Each source row has a stable ID, including repeated rows with identical contents. The one-time import preserved existing cloud rows: 400 workbook occurrences were already represented, and 36 missing repeated occurrences were appended; no existing rows were updated or deleted. An accidental second copy of those 436 rows as `daily_entry` records was verified against IDs and payloads, then removed; the canonical tagged `historical_entry` set remains. The source workbook and transcript files are not needed to run or deploy the site, remain on the local machine, and are excluded from Git.
 
 The configured page reads this workbook on startup and uses it as the historical Daily Log. It inserts only newly created Daily Log records as tagged `daily_entry` rows, using stable entry IDs and a LocalStorage retry queue for offline failures. It does not upload edits or deletions or resolve conflicts. If the cloud request fails or returns an incomplete workbook, the app falls back to bundled history.
 
-The existing schema and archive are already present in the configured Supabase project. The legacy `public.dsa_records` table was not changed; its archive count remains 373. No extra setup or upload is needed for this project. A different Supabase project would also need the tagged workbook records imported; applying the schema migration alone does not copy them. Never use a service-role key or database password in browser code.
+The existing schema and archive are already present in the configured Supabase project. The original `public.dsa_records` table was not changed; it still has 373 rows, with the archived snapshot's latest `Date` of 2026-12-27. The 436-row December 31 workbook is in `public.dsa_app_records`, not `public.dsa_records`; the website reads that table. No extra setup or upload is needed for this project. A different Supabase project would also need the tagged workbook records imported; applying the schema migration alone does not copy them. Never use a service-role key or database password in browser code.
 
-The publishable/anon key is public. The existing migration's RLS policy grants anonymous users read/insert/update/delete on `dsa_app_records`, `dsa_app_relations`, and `dsa_sync_conflicts`. The app itself inserts only new Daily Log entries, but anyone can use the public key for any operations allowed by those policies. See [`supabase/README.md`](./supabase/README.md) for the policy details.
+The publishable/anon key is public. The original live RLS policies grant anonymous users broad access to app tables until the follow-up access-restriction migration is run. Afterward, the app allows anonymous reads of the published workbook and inserts tagged new log rows; a visitor can still imitate those inserts. See [`supabase/README.md`](./supabase/README.md) for the policy details and SQL setup.
 
 ### Data inventory
 
