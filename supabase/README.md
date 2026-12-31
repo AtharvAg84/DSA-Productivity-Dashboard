@@ -1,35 +1,28 @@
 # Supabase data model
 
-Apply [`migrations/20261231_dsa_cloud_sync.sql`](./migrations/20261231_dsa_cloud_sync.sql) from the Supabase SQL Editor. The migration is additive. It does not rename, alter, delete, or change policies on `public.dsa_records`.
+The configured project has the additive schema from [`migrations/20261231_dsa_cloud_sync.sql`](./migrations/20261231_dsa_cloud_sync.sql). That migration does not rename, alter, delete, or change policies on the existing `public.dsa_records` table.
 
 ## Tables
 
 | Table | Contents | Relationships / access |
 |---|---|---|
-| `dsa_legacy_records` | Immutable JSONB snapshots of each existing `dsa_records` row. IDs are `dsa_records:<content-hash>:<duplicate-number>` because the source has no primary key. | Anon `SELECT` only. The source table remains untouched. Re-running the snapshot insert does not add unchanged source rows twice. |
-| `dsa_app_records` | One JSONB document per stable app record ID: historical entry, current Daily Log entry, target, problem, video, or shared non-secret settings. `created_at`, `updated_at`, `revision`, and soft-delete metadata support history and optimistic writes. | Composite primary key `(record_type, record_id)`. Daily entries retain nested problem/video metadata; standalone problem/video documents and the relation table make those links queryable. |
-| `dsa_app_relations` | Explicit links from Daily Logs to problems/videos, targets to completion entries, and problems to targets. | Both endpoints use composite foreign keys to `dsa_app_records`; deleting a record cascades its relation rows. |
-| `dsa_sync_conflicts` | Both local and cloud JSONB versions when a client detects conflicting edits. | Conflicts are kept rather than silently discarded; the browser can export its conflict copies. |
+| `dsa_legacy_records` | Immutable JSONB snapshots of the original `dsa_records` rows, identified by content hash and duplicate occurrence because the source table has no primary key. | Anonymous `SELECT` only. Existing `dsa_records` remains unchanged; the verified archive count is 373. |
+| `dsa_app_records` | JSONB documents keyed by `(record_type, record_id)`, including the uploaded workbook history and older app records. The current workbook rows are marked `importSource = workbook-2026-12-31` and have a stable source-row ID. | The website selects only the 436 tagged workbook rows. Problem and video metadata are preserved inside each entry payload. |
+| `dsa_app_relations` | Relations used by the earlier cloud implementation to link entries, problems, videos, and targets. | Composite foreign keys point to `dsa_app_records`. The current page does not write or synchronize these relations. |
+| `dsa_sync_conflicts` | Conflict copies retained by the earlier cloud implementation. | The current page does not create or resolve conflicts. |
 
-Historical entries (`record_type = 'historical_entry'`) are distinct from current entries (`daily_entry`). The old `dsa_records` table is copied as raw archive data and is not merged into dashboard totals; the same historical data is already bundled with the app and remains locally usable offline. Current application records and target state are separately synchronized.
+The workbook upload was append-only. Four hundred workbook occurrences already had matching content in the cloud. The remaining 36 identical repeated occurrences were added with distinct stable IDs. The resulting 436 tagged `historical_entry` records were verified against all 436 workbook rows; existing cloud rows were neither updated nor deleted. A second identical set of 436 tagged `daily_entry` rows is also present and remains untouched. The website filters for `record_type = historical_entry`, so only one copy is displayed.
+
+## Current website behavior
+
+`js/cloud-data.js` reads the tagged 436-row workbook on page load. It does not upload browser changes, write to Supabase, synchronize LocalStorage, or perform conflict handling. New entries and edits continue to use browser LocalStorage. If the cloud request fails or does not return all 436 valid records, the app uses the bundled local history instead.
 
 ## RLS and security implications
 
-This implementation intentionally has no login or per-user identity. The SQL grants:
+There is no login or per-user identity. The existing migration grants `anon` **read, insert, update, and delete** on `dsa_app_records`, `dsa_app_relations`, and `dsa_sync_conflicts`, and `SELECT` only on `dsa_legacy_records`. It does not change `dsa_records` permissions.
 
-- `anon` **read, insert, update, and delete** on `dsa_app_records`, `dsa_app_relations`, and `dsa_sync_conflicts`, including all users' shared records.
-- `anon` **read only** on `dsa_legacy_records`.
-- No new grants or policies on the existing `dsa_records` table.
+The current website only reads workbook data, but its public publishable/anon key can still be used by anyone to make direct API writes or deletions allowed by those existing policies. RLS cannot distinguish the owner's visitors without an identity mechanism. Never use a service-role key or database password in browser code. Tighten the policies in Supabase if anonymous modification of the shared tables is not acceptable.
 
-These policies are not private storage. Anyone who can load the public site can use its publishable/anon key to read, modify, or delete the shared app records and conflict copies. RLS cannot distinguish the owner's browsers from other visitors without an identity mechanism. Never use a service-role key, database password, or other privileged credential in browser code. Use a private site and a protected server/auth design instead if this exposure is not acceptable.
+## Deployment
 
-`dsa_write_app_record` is a `SECURITY INVOKER` function. It performs a revision-checked write and returns the current revision/payload/timestamp with `conflict` instead of overwriting a row whose revision changed since the caller read it.
-
-## Apply and verify
-
-1. Copy the contents of the SQL migration into Supabase **SQL Editor** and run it.
-2. Verify its final report says `archive_count_matches = true`. This confirms every current `dsa_records` row has an immutable archive copy; the script does not assume the count is 373.
-3. Configure the public project URL and publishable/anon key in `js/supabase-config.js`.
-4. Open **Settings → Supabase cloud sync → Preview migration**. Review counts before selecting **Migrate and enable sync**. Original LocalStorage entries are retained after upload.
-
-The app's first-time migration does not run until the user confirms the preview. It then uploads only records whose stable ID/content differs from the cloud copy. Later edits use the revision-checked RPC and are debounced.
+The project URL and public publishable/anon key are configured in `js/supabase-config.js`. Deploy the repository root to GitHub Pages. On a successful read, the header shows **Cloud workbook loaded · 436 rows**. New entries and edits remain local to the browser and are not uploaded.

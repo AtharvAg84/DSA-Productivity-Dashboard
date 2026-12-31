@@ -341,6 +341,7 @@
     entries = [],
     byDate = new Map(),
     YEARS = [],
+    cloudPageReady = false,
     year = new Date().getFullYear(),
     page = 1,
     view = "overview";
@@ -398,6 +399,7 @@
     return {
     id,
     src,
+    source: typeof e.source === "string" ? e.source : "",
     ov: e.ov || "",
     d: e.d,
     ph: e.ph === "L" ? "Learning" : "Challenge",
@@ -675,19 +677,33 @@
 
   function build() {
     const gone = new Set(user.filter((u) => u.ov).map((u) => u.ov));
-    const cloudDeletedHistory =
-      window.DSA_CLOUD_SYNC?.getDeletedHistoricalIds?.() || [];
-    entries = (window.DSA_DATA || [])
-      .map((e, i) => norm(e, "file", "h" + i))
+    const cloudEntries = window.DSA_CLOUD_DATA?.getEntries?.() || null;
+    const cloudIds = new Set((cloudEntries || []).map((entry) => entry.id));
+    const cloudKeys = new Set(
+      (cloudEntries || []).map((entry) => importRecordKey(entry)),
+    );
+    const fileEntries = cloudEntries
+      ? cloudEntries.map((entry) => norm(entry, "file", entry.id))
+      : (window.DSA_DATA || []).map((entry, index) =>
+          norm(entry, "file", "h" + index),
+        );
+    entries = fileEntries
       .filter(
         (e) =>
           validISODate(e.d) &&
-          !gone.has(e.id) &&
-          !cloudDeletedHistory.includes(e.id),
+          !gone.has(e.id),
       )
       .concat(
         user
           .filter((u) => !u.del)
+          .filter(
+            (u) =>
+              !cloudEntries ||
+              u.ov ||
+              (!cloudIds.has(u.id) &&
+                !cloudIds.has(u.sourceImportId) &&
+                !(u.importSource && cloudKeys.has(importRecordKey(u)))),
+          )
           .map((u) => norm(u, "user", u.id))
           .filter((e) => validISODate(e.d)),
       );
@@ -3589,11 +3605,12 @@
         e.ok,
         e.tc,
         e.nt,
-        e.src === "user"
+        e.source ||
+        (e.src === "user"
           ? e.ov
             ? "Edited in app"
             : "Added in app"
-          : "Excel import",
+          : "Excel import"),
         e.problems.length ? JSON.stringify(e.problems) : "",
         e.videos.length ? JSON.stringify(e.videos) : "",
         e.completionType,
@@ -3626,9 +3643,13 @@
     renderList();
     window.scrollTo(0, 0);
   }
-  function init() {
+  async function init() {
     const historyImport = mergeProvidedHistory();
     window.DSA_JOURNEY_LOG = targetLogApi;
+    window.addEventListener("dsa:cloud-data-loaded", () => {
+      if (cloudPageReady) targetLogApi.reloadFromStorage();
+    });
+    await window.DSA_CLOUD_DATA?.load?.();
     build();
     year = new Date().getFullYear();
     const yearly = () => {
@@ -4045,7 +4066,7 @@
     window.addEventListener("hashchange", route);
     route();
     renderAll();
-    window.DSA_CLOUD_SYNC?.init();
+    cloudPageReady = true;
     if (historyImport.error) toast(historyImport.error, true);
     else if (historyImport.added)
       toast(

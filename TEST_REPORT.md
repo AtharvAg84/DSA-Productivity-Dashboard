@@ -57,21 +57,28 @@ Test date: 2026-12-31
 - Created a Daily Log record through the existing UI, verified its problem/activity and creation/update timestamps in LocalStorage, reloaded and confirmed it remained present, then removed the test-only row. The isolated browser returned to 373 entries.
 - Simulated an old LocalStorage profile with 42 December rows bearing per-browser random IDs. Startup normalized them to deterministic content/occurrence IDs without adding rows; the resulting import still contained 42 rows. A linked target entry ID was also remapped in the target state.
 - Verified the Supabase SDK loaded but the unconfigured placeholder key kept the cloud status in LocalStorage fallback mode.
-- Excel library availability was confirmed; no cloud-dependent export test or live database operation was performed.
+- At the time of this earlier local-only test, Excel library availability was confirmed; no cloud-dependent export test or live database operation was performed.
 
-### Live Supabase tests — not run
+### Live one-time workbook import — pass
 
-This workspace has no configured project URL or publishable/anon key, and the migration could not be run against the project. Consequently, no actual Supabase reads or writes have been verified. The following must be run after applying the SQL migration and configuring `js/supabase-config.js`:
+- Read the live Supabase project using the configured public publishable/anon key. `dsa_app_records`, `dsa_app_relations`, and `dsa_legacy_records` were reachable.
+- Verified `dsa_legacy_records` still contains 373 snapshots of `public.dsa_records`; the source table was not modified.
+- Compared all 436 workbook rows against existing cloud entry contents. Four hundred occurrences were already represented. Appended the 36 missing repeated occurrences using stable source-row IDs and `resolution=ignore-duplicates`; no existing rows were updated or deleted.
+- Re-read the tagged import from Supabase. It returned 436 rows, 436 distinct workbook source-row numbers, and zero payload mismatches.
+- Final audit found another identical 436-row `daily_entry` copy in the cloud table. It was retained untouched; the app reads only the canonical tagged `historical_entry` copy, so this does not duplicate the displayed workbook.
 
-| Required test | Status |
-|---|---|
-| Verify schema migration, idempotent legacy archive, and exact `dsa_records` count | Not run |
-| Preview and first-time LocalStorage migration, including local/cloud overlaps | Not run |
-| Daily Log create/edit/delete and nested problem New/Revised metadata | Not run |
-| Target completion, custom URL/note edits, and linked-entry relationships | Not run |
-| Video add/edit and cross-browser reload | Not run |
-| Offline edit, reconnect retry, duplicate prevention, and revision conflict handling | Not run |
-| Retrospective original practice date and monthly totals | Not run against cloud |
-| Excel export and existing dashboard statistics after cloud hydration | Not run against cloud |
+### Browser display and dashboard totals — pass
 
-The app's LocalStorage fallback and previous browser regression results above are separate from cloud validation. Do not describe synchronization as working until the listed live operations have been exercised in the configured Supabase project.
+- Served the app locally and loaded the tagged workbook through the same Supabase JSONB filter used by the app. The header showed `Cloud workbook loaded · 436 rows`.
+- The app exposed exactly 436 Daily Log entries: 573 new problems, 865 revised problems (1,438 total), 147 embedded problem objects, and 4 videos. These values match the workbook's `All Entries` sheet.
+- Source labels matched: 331 `Excel import` rows and 105 `Added in app` rows. The app preserves those labels in Excel export.
+- Exported workbook verification returned 436 rows, all 25 columns, and the same two source-label counts. The Supabase record request method was `GET` only.
+- Forced a Supabase request failure: the app fell back to the bundled 373 entries. Restoring the network-loaded page returned it to 436 cloud entries.
+- Workbook history is read-only from Supabase. New entries and edits remain in browser LocalStorage; the page performs no cloud writes, conflict resolution, or background sync.
+
+### Scope and remaining checks
+
+- GitHub Pages deployment has not been run from this workspace; after deployment, verify the header reads `Cloud workbook loaded · 436 rows`.
+- The app falls back to bundled history if Supabase is unavailable or the tagged import is incomplete. Browser-created data remains local and is not shared across browsers.
+- Existing RLS policies still allow anonymous direct writes to the app tables, even though the current page only reads. This is documented in [`supabase/README.md`](./supabase/README.md).
+- Node.js is unavailable in this environment, so `node --check` could not run. The modified scripts executed in the browser validation.
