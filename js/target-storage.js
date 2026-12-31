@@ -52,6 +52,7 @@
     actualPracticeDate: "",
     retrospectiveLoggedAt: "",
     note: "",
+    updatedAt: "",
   });
   let persistenceError = "";
 
@@ -148,6 +149,8 @@
             ? item.retrospectiveLoggedAt
             : "",
         note: typeof item.note === "string" ? item.note.slice(0, 150) : "",
+        updatedAt:
+          typeof item.updatedAt === "string" ? item.updatedAt : "",
       });
     }
 
@@ -182,6 +185,11 @@
         }),
       );
       persistenceError = "";
+      window.dispatchEvent(
+        new CustomEvent("dsa:local-data-changed", {
+          detail: { kind: "targets" },
+        }),
+      );
       return true;
     } catch (error) {
       persistenceError = error.message || "Browser storage is unavailable.";
@@ -220,7 +228,14 @@
       return false;
     const current = stateById.get(id) || defaultState();
     const next = new Map(stateById);
-    next.set(id, { ...current, ...patch });
+    next.set(id, {
+      ...current,
+      ...patch,
+      updatedAt:
+        typeof patch.updatedAt === "string"
+          ? patch.updatedAt
+          : new Date().toISOString(),
+    });
     const previous = stateById;
     stateById = next;
     if (persist()) return true;

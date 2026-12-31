@@ -24,7 +24,7 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Revision Radar: Rebuild topic schedules from saved solved and revised metadata using a controlled, case-insensitive alias taxonomy. The latest valid practice date wins; known aliases and reliable problem patterns map to one canonical DSA category, while ambiguous labels are excluded from priorities and listed for review. Show up to eight unique overdue, due-today, or upcoming topics. Imported completion/test-case outcomes are used only when present; app-created entries without recorded performance receive a consistent 1-day follow-up. Successful revisions advance through 3, 7, 14, 30, then 45-day intervals. Editing or deleting entries recalculates the schedule from saved activity.
 - Daily Goals: Set and monitor daily problem-solving targets.
 - Excel Export: Download the complete activity dataset as an Excel workbook.
-- Local Persistence: Automatically save new records using browser `localStorage`.
+- Local Persistence and Cloud Sync: Keep a LocalStorage fallback and synchronize current records, targets, problems, videos, and shared preferences to Supabase after initial migration.
 - Contextual Time Tracking: Video time appears with video learning, is retained while switching form modes, and is only saved when video learning is selected.
 
 ## Streak Rules
@@ -45,8 +45,9 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - SheetJS
 - SVG / Charts
 - Browser `localStorage`
+- Supabase JavaScript SDK v2 (publishable/anon key; no service-role key)
 
-The site is static HTML, CSS, and JavaScript. It does not need a build step or a backend and can be deployed from the repository root on GitHub Pages. Asset URLs are relative to the project root.
+The site is static HTML, CSS, and JavaScript and needs no build step. It can be deployed from the repository root on GitHub Pages; optional cloud sync uses the configured Supabase project. Asset URLs are relative to the project root.
 
 ## Project Structure
 
@@ -60,11 +61,17 @@ dsa-life-tracker/
 │   ├── app.js
 │   ├── targets.js
 │   ├── target-storage.js
-│   └── target-daily-log.js
+│   ├── target-daily-log.js
+│   ├── supabase-config.js
+│   └── cloud-sync.js
 ├── data/
 │   ├── data.js
 │   ├── december-2026.js
 │   └── targets.js
+├── supabase/
+│   ├── README.md
+│   └── migrations/
+│       └── 20261231_dsa_cloud_sync.sql
 ├── tools/
 │   └── build_data.py
 └── README.md
@@ -113,13 +120,13 @@ https://YOUR_USERNAME.github.io/dsa-life-tracker/
 ## Data & Backup
 
 - Historical records are bundled in `data/data.js`.
-- The December 2026 workbook records are imported once into browser storage from `data/december-2026.js`; existing identical local rows are matched by their exported data to avoid duplicate counts.
+- The December 2026 workbook records are imported once into browser storage from `data/december-2026.js`; existing identical rows are matched by exported data. Stable content/occurrence IDs keep the same bundled imports consistent across browsers, and legacy target-to-entry links are remapped when older random import IDs are normalized.
 - Newly created and modified records, including individual video metadata, are stored in browser `localStorage`.
 - The existing `dsa.tracker.entries.v1` and settings keys are retained; bundled records are not rewritten when entries are added or edited.
 - Target completion and user-added problem links are stored separately under `dsa.tracker.targets.v1`; repeated imports update the plan without resetting saved progress.
 - The supplied `chat.txt` and `chat_with-links.txt` provide 445 question appearances (287 LeetCode, 120 Codeforces, and 38 CodeChef), consolidated into 340 targets by platform and canonical problem URL while retaining their source references. Problem URLs are preserved from the linked transcript. The 80-question comeback progression has no fixed calendar dates, so targets without any dated assignment are available in the Unscheduled view. Individual topic tags and LeetCode difficulty values were not supplied. The earlier 106-question LeetCode sheet is not included; its 101-question carry-forward is present in the dated mixed schedule.
 - Excel export includes historical and browser-created records.
-- Browser-created data belongs to that browser profile on that device and is not automatically synchronised across devices or browsers. Clearing site data or changing devices can remove access to it.
+- Before Supabase setup, browser-created data belongs to that browser profile. After setup and the confirmed initial migration, current data synchronizes across browsers. LocalStorage remains the offline fallback; clearing site data before pending changes sync can still lose those changes.
 - Export backups regularly to avoid losing locally stored changes.
 - The Python utility in `tools/build_data.py` is optional and only required when rebuilding the historical dataset from Excel files.
 - YouTube duration and description are not returned by the lightweight metadata service used here, so those fields remain empty unless entered manually. Fetching metadata sends the public video URL to noembed.com; Gemini topic suggestions use the existing key configured in Settings.
@@ -133,6 +140,39 @@ Use a private repository if your records should remain private.
 ### Gemini API key
 
 Configure the Gemini API key from **Settings → Integrations → Gemini**. GitHub Pages does not provide server-side environment variables to browser JavaScript, and GitHub Actions Secrets are not runtime secrets for a deployed static site. The key is stored in this browser's local storage and is visible to anyone able to inspect the browser or its local storage. For a deployed site, restrict the key to the GitHub Pages HTTP referrer and restrict API access to the Gemini API. The key is not included in application entries or Excel exports.
+
+## Supabase cloud database setup
+
+The cloud integration is optional until configured. The app remains usable with its current LocalStorage behavior while unconfigured or offline.
+
+1. Run [`supabase/migrations/20261231_dsa_cloud_sync.sql`](./supabase/migrations/20261231_dsa_cloud_sync.sql) in the Supabase SQL Editor. It creates additional app tables and an immutable archive from the existing `public.dsa_records`; the legacy table's columns, rows, and RLS policies are not changed. Check that the migration's `archive_count_matches` result is `true`.
+2. Set `url` and `anonKey` in [`js/supabase-config.js`](./js/supabase-config.js) to the project URL and publishable/anon key from Supabase project settings. These are public browser values. Never use a service-role key or database password.
+3. Reload the site, open **Settings → Supabase cloud sync**, select **Preview migration**, and review the counts. Select **Migrate and enable sync** only after reviewing. The app does not upload LocalStorage automatically before confirmation, and it never clears LocalStorage after upload.
+4. After the initial migration, changed records sync by stable ID with debouncing and revision checks. The page polls for changes from other browsers, retries when connectivity returns, and shows its cloud status in the header. Conflict copies are retained for download.
+
+### Data inventory
+
+The app's only LocalStorage keys are:
+
+| Key | Stored data | Cloud behavior |
+|---|---|---|
+| `dsa.tracker.entries.v1` | Daily Log user rows, historical replacements/deletion markers, nested problems/videos, timestamps, and target links. | Synced by stable record ID; historical file records are separately tagged from current entries. |
+| `dsa.tracker.targets.v1` | Version 1 target state by stable target ID: completion, linked Daily Log ID, existing-entry-link flag, custom URL, New/Revised, normal/retrospective type, actual practice date, retrospective timestamp, note, and local update time. | Synced with target catalogue data and explicit completion relationships. |
+| `dsa.tracker.settings.v1` | Reminder enabled/time, daily goal, and Gemini API key. | Only reminder and goal preferences sync. The Gemini key remains browser-only and is never placed in a cloud payload. |
+| `dsa.tracker.gemini.cache.v1` | Gemini classification and topic cache. | Remains browser-local. |
+| `dsa.tracker.lastRemind` | Date the in-page reminder last fired. | Remains browser-local. |
+
+Daily records retain date, phase, new/revised counts, time, video summary, platforms, company preparation, solved/revised topics, difficulty, completion and test-case data, notes, timezone, creation/update timestamps, target links, normal/retrospective completion type, actual practice date, retrospective logging timestamp, and original target ID. Individual problems retain stable ID, target ID, input/title, platform, problem number, URL, primary/secondary topics, difficulty, notes, contest flag, uncertainty/reason, New/Revised activity, and completion type. Videos retain ID, URL, title, channel, duration, thumbnail, description, topic, and manually-entered field metadata.
+
+`data/data.js` contains 331 bundled historical rows and `data/december-2026.js` contains 42 import rows (373 together). `data/targets.js` contains 445 source appearances, consolidated at runtime into 340 stable targets with source references and assignment dates. The existing `dsa_records` table has 25 nullable export-style columns and no primary key or constraints; its RLS is enabled. Its rows are archived with deterministic content/duplicate IDs without modifying the source table. The user-reported count is approximately 373; the SQL migration reports the actual source and archive counts when it runs.
+
+### RLS and anonymous access warning
+
+There is no login or per-user identity. The migration grants `anon` read/insert/update/delete on `dsa_app_records`, `dsa_app_relations`, and `dsa_sync_conflicts`, and read-only access on `dsa_legacy_records`. It does not change `dsa_records` permissions. Therefore **anyone who can load the public site can read, add, change, or delete the shared sync records and conflict copies**; RLS cannot distinguish your browsers from other visitors without an identity mechanism. If that exposure is not acceptable, do not enable these policies—use a protected identity/server design instead. Full table and policy details are in [`supabase/README.md`](./supabase/README.md).
+
+### Live test status
+
+Cloud reads/writes have not been verified against the live project in this workspace: no project URL or publishable key is configured and no SQL execution connection is available. See [`TEST_REPORT.md`](./TEST_REPORT.md) for what was and was not tested. Do not treat cloud synchronization as verified until the migration is applied and the live checks pass.
 
 ## Dynamic Timeline
 

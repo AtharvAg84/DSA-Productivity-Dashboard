@@ -40,3 +40,38 @@ Test date: 2026-12-28
 
 - The import uses only the provided workbook data and preserves empty fields rather than synthesizing missing problem information.
 - Imported workbook data and browser-created Daily Log entries remain in browser storage. The test browser used the isolated local origin, not the user's production origin.
+
+## Supabase cloud integration status
+
+Test date: 2026-12-31
+
+### Schema information supplied for implementation
+
+- `public.dsa_records` was reported to have 25 nullable export-style columns, no primary key and no table constraints; RLS is enabled and not forced.
+- The table was not modified by the code changes. The migration adds an immutable JSONB snapshot table and computes IDs from row content plus duplicate occurrence.
+- The repository's `data/data.js` contains 331 bundled rows and `data/december-2026.js` contains 42 import rows. Together they account for 373 bundled/import rows; the SQL migration's final query reports the actual source/archive counts when executed.
+
+### Local browser smoke tests — pass
+
+- Served the app on an isolated local origin. The browser loaded all app scripts without a page error and rendered the dashboard with the expected 331 historical rows, 42 December import rows, 340 targets, and 373 combined log entries.
+- Created a Daily Log record through the existing UI, verified its problem/activity and creation/update timestamps in LocalStorage, reloaded and confirmed it remained present, then removed the test-only row. The isolated browser returned to 373 entries.
+- Simulated an old LocalStorage profile with 42 December rows bearing per-browser random IDs. Startup normalized them to deterministic content/occurrence IDs without adding rows; the resulting import still contained 42 rows. A linked target entry ID was also remapped in the target state.
+- Verified the Supabase SDK loaded but the unconfigured placeholder key kept the cloud status in LocalStorage fallback mode.
+- Excel library availability was confirmed; no cloud-dependent export test or live database operation was performed.
+
+### Live Supabase tests — not run
+
+This workspace has no configured project URL or publishable/anon key, and the migration could not be run against the project. Consequently, no actual Supabase reads or writes have been verified. The following must be run after applying the SQL migration and configuring `js/supabase-config.js`:
+
+| Required test | Status |
+|---|---|
+| Verify schema migration, idempotent legacy archive, and exact `dsa_records` count | Not run |
+| Preview and first-time LocalStorage migration, including local/cloud overlaps | Not run |
+| Daily Log create/edit/delete and nested problem New/Revised metadata | Not run |
+| Target completion, custom URL/note edits, and linked-entry relationships | Not run |
+| Video add/edit and cross-browser reload | Not run |
+| Offline edit, reconnect retry, duplicate prevention, and revision conflict handling | Not run |
+| Retrospective original practice date and monthly totals | Not run against cloud |
+| Excel export and existing dashboard statistics after cloud hydration | Not run against cloud |
+
+The app's LocalStorage fallback and previous browser regression results above are separate from cloud validation. Do not describe synchronization as working until the listed live operations have been exercised in the configured Supabase project.

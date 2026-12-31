@@ -6,7 +6,7 @@
 <title>DSA Journey — your practice, in focus</title>
 <meta name="description" content="A personal DSA practice dashboard for logging new and revised problems, learning time, streaks, and long-term progress.">
 <meta name="theme-color" content="#101b2d">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://i.ytimg.com; connect-src 'self' https://generativelanguage.googleapis.com https://noembed.com; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://i.ytimg.com; connect-src 'self' https://generativelanguage.googleapis.com https://noembed.com https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'none'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312202c'/%3E%3Cpath d='M8 17l5 5 11-12' fill='none' stroke='%237aa5f4' stroke-width='3.5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,7 +19,7 @@
 <header class="nav"><div class="wrap navbar">
   <div class="brand"><span class="logo" aria-hidden="true"></span><strong>DSA Journey</strong></div>
   <nav aria-label="Views" class="tabs"><a href="#overview" id="tOverview">Dashboard</a><a href="#log" id="tLog">Daily log</a><a href="#targets" id="tTargets">Targets</a><a href="#settings" id="tSettings">Settings</a></nav>
-  <div class="actions"><button type="button" class="btn ghost" id="exportBtn">Export to Excel</button><button type="button" class="btn primary" id="addBtn">+ Log a day</button></div>
+  <div class="actions"><span id="cloudSyncBadge" class="cloudBadge" data-state="unconfigured" role="status" aria-live="polite">Cloud not configured</span><button type="button" class="btn ghost" id="exportBtn">Export to Excel</button><button type="button" class="btn primary" id="addBtn">+ Log a day</button></div>
 </div></header>
 <main class="wrap" id="main">
   <div id="vOverview">
@@ -108,6 +108,17 @@
     <section class="card settingsPage" aria-labelledby="hSettings">
       <h2 id="hSettings">Settings</h2>
       <h3 class="sub3">Integrations</h3>
+      <section class="integration cloudSyncPanel" aria-labelledby="hCloudSync">
+        <h3 id="hCloudSync">Supabase cloud sync</h3>
+        <p id="cloudSyncStatus" class="hint" role="status" aria-live="polite">Cloud not configured. LocalStorage remains active.</p>
+        <p id="cloudMigrationPreview" class="hint">Configure Supabase, then preview the local migration before uploading.</p>
+        <div class="integrationActions">
+          <button type="button" class="btn" id="cloudPreviewButton">Preview migration</button>
+          <button type="button" class="btn primary" id="cloudMigrateButton" disabled>Migrate and enable sync</button>
+          <button type="button" class="btn" id="cloudConflictExport" hidden>Download conflict copies</button>
+        </div>
+        <p class="hint securityNote">Shared anonymous access: anyone who can load this public site can read, add, change, or delete synced records. The publishable/anon key is not a secret. Do not put a service-role key here.</p>
+      </section>
       <section class="integration" aria-labelledby="hGemini">
         <h3 id="hGemini">Gemini</h3>
         <p class="hint">Add a Gemini API key to identify and classify coding problems and suggest video topics.</p>
@@ -118,7 +129,7 @@
     </section>
   </div>
 </main>
-<footer>Entries you add or edit are saved in this browser only. Export to Excel regularly to keep a backup.</footer>
+<footer>Entries are saved in this browser and sync to Supabase after setup and initial migration. Export regularly to keep a backup.</footer>
 
 <dialog id="dlg" aria-labelledby="dlgT">
   <form id="form" novalidate>
@@ -196,12 +207,15 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
 <script src="data/data.js" defer></script>
 <script src="data/december-2026.js" defer></script>
 <script src="data/targets.js" defer></script>
 <script src="js/target-storage.js" defer></script>
 <script src="js/target-daily-log.js" defer></script>
 <script src="js/targets.js" defer></script>
+<script src="js/supabase-config.js" defer></script>
+<script src="js/cloud-sync.js" defer></script>
 <script src="js/app.js" defer></script>
 </body>
 </html>

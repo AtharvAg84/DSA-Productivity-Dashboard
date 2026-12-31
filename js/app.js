@@ -266,9 +266,14 @@
       return [];
     }
   };
+  const notifyLocalDataChanged = (kind) =>
+    window.dispatchEvent(
+      new CustomEvent("dsa:local-data-changed", { detail: { kind } }),
+    );
   const save = () => {
     try {
       localStorage.setItem(KEY, JSON.stringify(user));
+      notifyLocalDataChanged("entries");
       return true;
     } catch {
       return false;
@@ -285,13 +290,46 @@
       return { ...DEFAULTS };
     }
   })();
-  const saveSettings = () => {
+  const saveSettings = (preserveTimestamp = false) => {
     try {
+      if (!preserveTimestamp) settings.updatedAt = new Date().toISOString();
       localStorage.setItem(SKEY, JSON.stringify(settings));
+      notifyLocalDataChanged("settings");
       return true;
     } catch {
       return false;
     }
+  };
+  window.DSA_JOURNEY_SETTINGS = {
+    getSynced() {
+      return {
+        rOn: settings.rOn === true,
+        rTime: /^\d\d:\d\d$/.test(settings.rTime) ? settings.rTime : "20:00",
+        goal: Number.isInteger(+settings.goal) ? +settings.goal : 0,
+        updatedAt: settings.updatedAt || "",
+      };
+    },
+    applySynced(value) {
+      if (!value || typeof value !== "object") return;
+      settings = {
+        ...settings,
+        rOn: value.rOn === true,
+        rTime: /^\d\d:\d\d$/.test(value.rTime) ? value.rTime : settings.rTime,
+        goal:
+          Number.isInteger(+value.goal) && +value.goal >= 0 && +value.goal <= 100
+            ? +value.goal
+            : settings.goal,
+        updatedAt:
+          typeof value.updatedAt === "string"
+            ? value.updatedAt
+            : settings.updatedAt || "",
+      };
+      saveSettings(true);
+      if ($("#rOn")) $("#rOn").checked = settings.rOn;
+      if ($("#rTime")) $("#rTime").value = settings.rTime;
+      if ($("#gGoal")) $("#gGoal").value = settings.goal || "";
+      renderTop();
+    },
   };
   const nextMs = (n) =>
       MS.find((m) => m > n) || (Math.floor(n / 500) + 1) * 500,
@@ -371,6 +409,12 @@
     actualPracticeDate: e.actualPracticeDate || (retrospectiveCount ? e.d : ""),
     retrospectiveLoggedAt: e.retrospectiveLoggedAt || "",
     originalTargetId: e.originalTargetId || e.targetId || "",
+    createdAt:
+      e.createdAt ||
+      (Number.isFinite(+e.ts) && +e.ts > 0
+        ? new Date(+e.ts).toISOString()
+        : ""),
+    updatedAt: e.updatedAt || "",
     t: e.t == null ? null : +e.t,
     ts: e.ts == null || !Number.isFinite(+e.ts) ? null : +e.ts,
     v: e.v || "",
@@ -490,34 +534,137 @@
     videos,
     ]);
   }
+  function importRecordId(key, occurrence) {
+    let hash = 2166136261;
+    const value = `${key}|${occurrence}`;
+    for (let i = 0; i < value.length; i++) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619) >>> 0;
+    }
+    return `dec-${hash.toString(36)}`;
+  }
   function mergeProvidedHistory() {
     const provided = window.DSA_DECEMBER_IMPORT;
     if (!Array.isArray(provided) || !provided.length)
     return { added: 0, error: "" };
 
-    const existingCounts = new Map();
-    for (const entry of user.filter((item) => !item.del)) {
-    const key = importRecordKey(entry);
-    existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
-    }
     const previousUser = user;
-    const merged = [...user];
+    const availableOccurrences = new Map();
+    const reservedOccurrences = new Map();
+    for (const entry of provided) {
+      const key = importRecordKey(entry);
+      availableOccurrences.set(key, (availableOccurrences.get(key) || 0) + 1);
+    }
+    const reserve = (key, occurrence) => {
+      if (!reservedOccurrences.has(key)) reservedOccurrences.set(key, new Set());
+      reservedOccurrences.get(key).add(occurrence);
+    };
+    for (const entry of user.filter((item) => !item.del && item.importSource)) {
+      const key = importRecordKey(entry);
+      const stableId = entry.sourceImportId || entry.id;
+      const total = availableOccurrences.get(key) || 0;
+      for (let occurrence = 1; occurrence <= total; occurrence++) {
+        if (importRecordId(key, occurrence) === stableId) {
+          reserve(key, occurrence);
+          break;
+        }
+      }
+    }
+    const idRemap = new Map();
+    let migrated = 0;
+    const normalizedUser = user.map((entry) => {
+      if (entry.del || entry.importSource) return entry;
+      const key = importRecordKey(entry);
+      const total = availableOccurrences.get(key) || 0;
+      const used = reservedOccurrences.get(key) || new Set();
+      let occurrence = 1;
+      while (occurrence <= total && used.has(occurrence)) occurrence++;
+      if (occurrence > total) return entry;
+      const stableId = importRecordId(key, occurrence);
+      reserve(key, occurrence);
+      if (entry.id !== stableId) idRemap.set(entry.id, stableId);
+      migrated++;
+      return {
+        ...entry,
+        id: stableId,
+        sourceImportId: stableId,
+        importSource: "december-2026",
+      };
+    });
+    const existingCounts = new Map();
+    for (const entry of normalizedUser.filter((item) => !item.del)) {
+      const key = importRecordKey(entry);
+      existingCounts.set(key, (existingCounts.get(key) || 0) + 1);
+    }
+    const merged = [...normalizedUser];
     let added = 0;
+    const importOccurrences = new Map();
     for (const entry of provided) {
     const key = importRecordKey(entry);
+    const occurrence = (importOccurrences.get(key) || 0) + 1;
+    importOccurrences.set(key, occurrence);
     const count = existingCounts.get(key) || 0;
     if (count) {
       existingCounts.set(key, count - 1);
       continue;
     }
-    merged.push({ ...entry, id: newId(), ts: Date.now() });
+    const importedAt = Date.parse(`${entry.d}T12:00:00.000Z`);
+    merged.push({
+      ...entry,
+      id: importRecordId(key, occurrence),
+      sourceImportId: importRecordId(key, occurrence),
+      importSource: "december-2026",
+      ts: importedAt,
+      createdAt: new Date(importedAt).toISOString(),
+      updatedAt: new Date(importedAt).toISOString(),
+    });
     added++;
     }
-    if (!added) return { added: 0, error: "" };
+    if (!added && !migrated) return { added: 0, error: "" };
 
     user = merged;
-    if (!save()) {
+    let previousEntries;
+    let previousTargets = null;
+    let entriesWritten = false;
+    let targetsWritten = false;
+    try {
+    previousEntries = localStorage.getItem(KEY);
+    if (idRemap.size)
+      previousTargets = localStorage.getItem("dsa.tracker.targets.v1");
+    localStorage.setItem(KEY, JSON.stringify(user));
+    entriesWritten = true;
+    if (idRemap.size) {
+      if (previousTargets) {
+        const targetData = JSON.parse(previousTargets);
+        if (Array.isArray(targetData.targets)) {
+          targetData.targets = targetData.targets.map((target) => ({
+            ...target,
+            logEntryId: idRemap.get(target.logEntryId) || target.logEntryId,
+          }));
+          localStorage.setItem(
+            "dsa.tracker.targets.v1",
+            JSON.stringify(targetData),
+          );
+          targetsWritten = true;
+        }
+      }
+      window.DSA_TARGET_STORAGE?.load?.();
+    }
+    notifyLocalDataChanged("entries");
+    } catch {
     user = previousUser;
+    try {
+      if (targetsWritten && previousTargets !== null) {
+        localStorage.setItem("dsa.tracker.targets.v1", previousTargets);
+        window.DSA_TARGET_STORAGE?.load?.();
+      }
+      if (entriesWritten) {
+        if (previousEntries === null) localStorage.removeItem(KEY);
+        else localStorage.setItem(KEY, previousEntries);
+      }
+    } catch (rollbackError) {
+      console.error("Could not roll back the December import migration.", rollbackError);
+    }
     return {
       added: 0,
       error: "December records could not be saved to this browser's Daily Log.",
@@ -528,9 +675,16 @@
 
   function build() {
     const gone = new Set(user.filter((u) => u.ov).map((u) => u.ov));
+    const cloudDeletedHistory =
+      window.DSA_CLOUD_SYNC?.getDeletedHistoricalIds?.() || [];
     entries = (window.DSA_DATA || [])
       .map((e, i) => norm(e, "file", "h" + i))
-      .filter((e) => validISODate(e.d) && !gone.has(e.id))
+      .filter(
+        (e) =>
+          validISODate(e.d) &&
+          !gone.has(e.id) &&
+          !cloudDeletedHistory.includes(e.id),
+      )
       .concat(
         user
           .filter((u) => !u.del)
@@ -1803,6 +1957,15 @@
     return `${parsed.hostname.replace(/^www\./, "")}${parsed.pathname.replace(/\/+$/, "")}`;
   };
   const targetLogApi = {
+    getAllEntries() {
+      return entries.slice();
+    },
+    reloadFromStorage() {
+      user = load();
+      build();
+      renderAll();
+      notifyLogChanged();
+    },
     getEntry(id) {
       return entries.find((entry) => entry.id === id) || null;
     },
@@ -2063,6 +2226,8 @@
           retrospectiveLoggedAt: loggedAt,
           originalTargetId:
             completionType === "retrospective" ? target.id : "",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
           problems: [
             {
               id: newId(),
@@ -2454,6 +2619,9 @@
       !e || !Array.isArray(e.problems) || e.problems.length === 0;
     F = {
       id: e && e.src === "user" ? e.id : null,
+      createdAt: e?.createdAt || "",
+      importSource: e?.importSource || "",
+      sourceImportId: e?.sourceImportId || "",
       targetIds: e
         ? Array.isArray(e.targetIds)
           ? [...e.targetIds]
@@ -3230,6 +3398,10 @@
       tc: q ? "PASS" : "",
       nt: combinedNotes,
       ts: Date.now(),
+      createdAt: F.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      importSource: F.importSource || "",
+      sourceImportId: F.sourceImportId || "",
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
       completionType,
       actualPracticeDate: d,
@@ -3873,6 +4045,7 @@
     window.addEventListener("hashchange", route);
     route();
     renderAll();
+    window.DSA_CLOUD_SYNC?.init();
     if (historyImport.error) toast(historyImport.error, true);
     else if (historyImport.added)
       toast(

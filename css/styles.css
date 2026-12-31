@@ -15,7 +15,12 @@ h1,h2,h3,p{margin:0}h2{font-size:1.2rem;font-weight:700;letter-spacing:-.01em}h3
 .logo:after{content:"";position:absolute;left:7px;top:6px;width:6px;height:11px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(40deg)}
 .tabs{display:flex;gap:4px;order:3;width:100%}.tabs a{color:#b8c6da;text-decoration:none;font-weight:600;padding:8px 14px;border-radius:8px}
 .tabs a[aria-current=page]{background:#1a3350;color:#fff}.tabs a:hover{color:#fff}
-.actions{display:flex;gap:8px;margin-left:auto}
+.actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.cloudBadge{display:inline-flex;align-items:center;max-width:180px;padding:5px 9px;border:1px solid #48566a;border-radius:999px;color:#dbe8f5;font-size:.72rem;font-weight:700;line-height:1.2}
+.cloudBadge[data-state="synced"]{border-color:#4c9a72;color:#bce8cb}
+.cloudBadge[data-state="pending"]{border-color:#c69a50;color:#ffe1a3}
+.cloudBadge[data-state="error"],.cloudBadge[data-state="conflict"]{border-color:#c5685f;color:#ffd2cd}
+.cloudBadge[data-state="offline"]{border-color:#c69a50;color:#ffe1a3}
 .btn{font:inherit;font-weight:600;font-size:.95rem;padding:9px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;min-height:42px}
 .btn:hover{background:#f2f5fa}.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}.btn.primary:hover{background:var(--accent-d)}
 .btn.ghost{background:transparent;color:#fff;border-color:#4a6180}.btn.ghost:hover{background:#17304c}
