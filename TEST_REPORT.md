@@ -75,6 +75,13 @@ Test date: 2026-12-31
 - Exported workbook verification returned 436 rows, all 25 columns, and the same two source-label counts. During that read/export check, the workbook request path used `GET`.
 - Forced a Supabase request failure: the app fell back to the bundled 373 entries. Restoring the network-loaded page returned it to 436 cloud entries.
 
+### Rolling 12-month dashboard charts — pass
+
+- Served the app on 2027-01-01 and verified both Dashboard charts use the trailing window 2026-02-01 through 2027-01-01.
+- The Daily Activity heatmap rendered 335 date cells from 2026-02-01 to 2027-01-01 and month labels for all 12 months. It included the current date.
+- The Problems per Month chart rendered 12 month groups and matched the cloud-backed entries in the rolling window: 242 new and 759 revised problems.
+- The chart totals matched the heatmap total of 1,001 problems. All month bars and labels were generated from the same rolling window.
+- No year-selector switching remains on these two charts; they continue to move forward automatically as the calendar date changes.
 ### New Daily Log entry upload and offline retry — pass
 
 - Created a uniquely identified Daily Log entry through the app UI. The browser queued then inserted it as `record_type=daily_entry` with `cloudSource=daily-log-new-v1`; a direct Supabase read returned the exact matching payload.

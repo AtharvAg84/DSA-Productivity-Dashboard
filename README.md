@@ -24,6 +24,7 @@ Built with vanilla JavaScript and designed for GitHub Pages.
 - Revision Radar: Rebuild topic schedules from saved solved and revised metadata using a controlled, case-insensitive alias taxonomy. The latest valid practice date wins; known aliases and reliable problem patterns map to one canonical DSA category, while ambiguous labels are excluded from priorities and listed for review. Show up to eight unique overdue, due-today, or upcoming topics. Imported completion/test-case outcomes are used only when present; app-created entries without recorded performance receive a consistent 1-day follow-up. Successful revisions advance through 3, 7, 14, 30, then 45-day intervals. Editing or deleting entries recalculates the schedule from saved activity.
 - Daily Goals: Set and monitor daily problem-solving targets.
 - Excel Export: Download the complete activity dataset as an Excel workbook.
+- Rolling Dashboard Charts: Daily Activity and Problems per Month show the trailing 12 calendar months, ending on the current date.
 - Cloud Workbook Data: Load the imported 436-row workbook from Supabase. Newly created Daily Log entries upload to Supabase; edits and deletions remain in browser LocalStorage.
 - Contextual Time Tracking: Video time appears with video learning, is retained while switching form modes, and is only saved when video learning is selected.
 

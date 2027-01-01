@@ -920,8 +920,24 @@
     fit();
     $("#heroLog").onclick = () => openForm();
   }
-  const lastMonth = (y) =>
-    y === new Date().getFullYear() ? new Date().getMonth() : 11;
+  const rollingMonths = (now = new Date()) => {
+    const months = [];
+    const start = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    for (let i = 0; i < 12; i++) {
+      const date = new Date(start.getFullYear(), start.getMonth() + i, 1);
+      months.push({
+        year: date.getFullYear(),
+        month: date.getMonth(),
+        key: `${date.getFullYear()}-${pad(date.getMonth() + 1)}`,
+      });
+    }
+    return months;
+  };
+  const rollingWindow = (now = new Date()) => {
+    const start = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+    const startKey = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-01`;
+    return { startKey, endKey: todayISO(), months: rollingMonths(now) };
+  };
   const level = (x) =>
     !x
       ? "lv0"
@@ -937,8 +953,8 @@
               ? "lv3"
               : "lv4";
   function renderHeat() {
-    const cy = new Date().getFullYear(),
-      cm = new Date().getMonth(),
+    const now = new Date(),
+      window = rollingWindow(now),
       step = 16,
       left = 30,
       top = 22,
@@ -948,15 +964,19 @@
       svg = "",
       yp = 0,
       ya = 0;
-    for (let m = 0; m <= (year === cy ? cm : 11); m++) {
-      const fd = new Date(Date.UTC(year, m, 1)).getUTCDay(),
-        dim = new Date(Date.UTC(year, m + 1, 0)).getUTCDate(),
-        upto =
-          year === cy && m === cm ? Math.min(dim, new Date().getDate()) : dim,
+    for (const month of window.months) {
+      const fd = new Date(Date.UTC(month.year, month.month, 1)).getUTCDay(),
+        dim = new Date(Date.UTC(month.year, month.month + 1, 0)).getUTCDate(),
+        upto = month.key === `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
+          ? now.getDate()
+          : dim,
         cols = Math.ceil((fd + upto) / 7);
-      svg += `<rect class="mb" x="${x0 - 5}" y="${top - 5}" width="${cols * step + 2}" height="${7 * step + 2}" rx="8"/><text class="mt" x="${x0}" y="14">${MON[m]}</text>`;
+      const monthLabel = month.month === 0
+        ? `${MON[month.month]} ${month.year}`
+        : MON[month.month];
+      svg += `<rect class="mb" x="${x0 - 5}" y="${top - 5}" width="${cols * step + 2}" height="${7 * step + 2}" rx="8"/><text class="mt" x="${x0}" y="14">${esc(monthLabel)}</text>`;
       for (let d = 1; d <= upto; d++) {
-        const k = `${year}-${pad(m + 1)}-${pad(d)}`,
+        const k = `${month.year}-${pad(month.month + 1)}-${pad(d)}`,
           x = byDate.get(k),
           c = Math.floor((fd + d - 1) / 7),
           r = (fd + d - 1) % 7;
@@ -974,24 +994,26 @@
         (svg += `<text x="0" y="${top + (i * 2 + 1) * step + 10}">${l}</text>`),
     );
     $("#heat").innerHTML =
-      `<svg class="heat" viewBox="0 0 ${x0 - mgap + 4} ${top + 7 * step + 4}" role="img" aria-label="Activity heatmap for ${year}, one block per month: ${plural(yp, "problem")} on ${plural(ya, "active day")}">${svg}</svg>`;
+      `<svg class="heat" viewBox="0 0 ${x0 - mgap + 4} ${top + 7 * step + 4}" role="img" aria-label="Activity heatmap for the 12 months ending ${fmtShort(today)}, one block per month: ${plural(yp, "problem")} on ${plural(ya, "active day")}">${svg}</svg>`;
   }
   function renderYears() {
-    $("#years").innerHTML = YEARS.map((y) => {
-      let p = 0;
-      for (const [d, x] of byDate) if (+d.slice(0, 4) === y) p += x.p;
-      return `<button type="button" class="yr" data-y="${y}" aria-pressed="${y === year}"><b>${y}</b><small>${num(p)}</small></button>`;
-    }).join("");
+    $("#years").innerHTML = "";
+    $("#years").hidden = true;
   }
   function renderChart() {
-    const m = Array.from({ length: 12 }, () => ({ n: 0, r: 0 }));
-    for (const e of entries)
-      if (+e.d.slice(0, 4) === year) {
-        const i = +e.d.slice(5, 7) - 1;
-        m[i].n += e.n;
-        m[i].r += e.r;
+    const now = new Date(),
+      window = rollingWindow(now),
+      m = window.months.map((month) => ({ ...month, n: 0, r: 0 }));
+    for (const e of entries) {
+      if (e.d >= window.startKey && e.d <= window.endKey) {
+        const month = m.find((item) => item.key === e.d.slice(0, 7));
+        if (month) {
+          month.n += e.n;
+          month.r += e.r;
+        }
       }
-    const nm = lastMonth(year) + 1,
+    }
+    const nm = m.length,
       mx = Math.ceil(Math.max(5, ...m.map((x) => x.n + x.r)) / 20) * 20,
       Lp = 36,
       T = 16,
@@ -1009,20 +1031,20 @@
         hn = (H * x.n) / mx,
         hr = (H * x.r) / mx,
         tot = x.n + x.r;
-      s += `<g><title>${MON[i]} ${year}: ${x.n} new, ${x.r} revised</title>`;
+      s += `<g><title>${MON[x.month]} ${x.year}: ${x.n} new, ${x.r} revised</title>`;
       if (hn)
         s += `<rect class="bn" x="${cx}" y="${T + H - hn}" width="${bw}" height="${hn}" rx="3"/>`;
       if (hr)
         s += `<rect class="br" x="${cx}" y="${T + H - hn - hr}" width="${bw}" height="${hr}" rx="3"/>`;
       if (tot)
         s += `<text class="v" x="${cx + bw / 2}" y="${T + H - hn - hr - 4}" text-anchor="middle">${tot}</text>`;
-      s += `<text x="${cx + bw / 2}" y="${T + H + 16}" text-anchor="middle">${MON[i]}</text></g>`;
+      s += `<text x="${cx + bw / 2}" y="${T + H + 16}" text-anchor="middle">${MON[x.month]}${x.month === 0 ? ` '${String(x.year).slice(-2)}` : ""}</text></g>`;
     });
     $("#chart").innerHTML =
-      `<svg class="chart" viewBox="0 0 ${W} ${T + H + 24}" role="img" aria-label="Problems solved per month in ${year}">${s}</svg>` +
+      `<svg class="chart" viewBox="0 0 ${W} ${T + H + 24}" role="img" aria-label="Problems solved for the 12 months ending ${fmtShort(window.endKey)}">${s}</svg>` +
       (m.some((x) => x.n + x.r)
         ? ""
-        : `<p class="empty">No entries in ${year}.</p>`);
+        : `<p class="empty">No entries in the past 12 months.</p>`);
   }
   function renderMix() {
     let both = 0,
@@ -3659,18 +3681,6 @@
     await window.DSA_CLOUD_DATA?.load?.();
     build();
     year = new Date().getFullYear();
-    const yearly = () => {
-      renderYears();
-      renderHeat();
-      renderChart();
-    };
-    $("#years").onclick = (e) => {
-      const b = e.target.closest(".yr");
-      if (b) {
-        year = +b.dataset.y;
-        yearly();
-      }
-    };
     $("#heat").onclick = (e) => {
       const c = e.target.closest(".cell");
       if (c)
